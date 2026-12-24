@@ -4,23 +4,32 @@ namespace App\Console\Commands;
 
 use App\Exceptions\Refused;
 use App\Models\Area;
+use App\Models\Bill;
 use App\Models\Booking;
 use App\Models\Branch;
 use App\Models\BridalPackage;
+use App\Models\CommissionRate;
 use App\Models\Customer;
 use App\Models\Deposit;
+use App\Models\Leave;
 use App\Models\Member;
+use App\Models\PayTerm;
 use App\Models\Place;
 use App\Models\Product;
 use App\Models\Salon;
 use App\Models\Service;
+use App\Models\Shift;
 use App\Models\StockMove;
+use App\Models\TargetPlan;
 use App\Models\Token;
 use App\Models\Waiting;
 use App\Services\Billing;
 use App\Services\Bookings;
 use App\Services\Bridal;
+use App\Services\Duty;
+use App\Services\Payroll;
 use App\Services\Planner;
+use App\Services\Quality;
 use App\Services\Queue;
 use App\Services\Setup;
 use App\Support\Tenant;
@@ -101,12 +110,14 @@ class Demo extends Command
         foreach (self::CUSTOMERS[$kind] as $n => $name) {
             $customers[] = Customer::create(['name' => $name, 'phone' => sprintf('0171100%04d', 101 + $n), 'gender' => $kind === 'ladies' ? 'female' : 'male']);
         }
+        $this->wages();
         // The bride's days are taken first; the rest of the week fills in around them.
         $kind === 'ladies' && $this->bridal($salon, $branch, $customers);
         for ($ago = (int) $this->option('days'); $ago >= -2; $ago--) {
             $this->day($branch, now()->startOfDay()->subDays($ago), $customers, $kind);
         }
         $this->today($branch, $customers);
+        $this->staff($branch);
     }
 
     /** @param list<Customer> $customers */
@@ -137,11 +148,78 @@ class Demo extends Command
         $total = $booking->items->sum('price');
         $discount = mt_rand(1, 6) === 1 ? intdiv($total, 1000) * 100 : 0;
         $due = mt_rand(1, 15) === 1 ? intdiv($total, 2) : 0;
+        $tip = $due === 0 && mt_rand(1, 5) === 1 ? 1000 * mt_rand(5, 20) : 0;
         app(Billing::class)->issue(Tenant::branch(), [
             'uuid' => (string) Str::uuid(), 'customer_id' => $booking->customer_id, 'booking_id' => $booking->id, 'discount' => $discount, 'discount_reason' => $discount ? 'নিয়মিত কাস্টমার' : null, 'issued_at' => $booking->ends_at->toIso8601String(),
             'items' => $booking->items->map(fn ($i): array => ['service_id' => $i->service_id, 'length' => $i->length, 'staff' => [['member_id' => $i->member_id]]])->all(),
-            'payments' => [['method' => ['cash', 'cash', 'bkash', 'nagad', 'card'][mt_rand(0, 4)], 'amount' => $total - $discount - $due]],
+            'tips' => $tip ? [['member_id' => $booking->items->first()->member_id, 'amount' => $tip]] : [],
+            'payments' => [['method' => ['cash', 'cash', 'bkash', 'nagad', 'card'][mt_rand(0, 4)], 'amount' => $total - $discount - $due + $tip]],
         ]);
+    }
+
+    /** What everybody earns, before the first bill is made, and the month before, which is settled. */
+    private function wages(): void
+    {
+        $before = now()->startOfMonth()->subMonth();
+        foreach ([['kind' => 'service', 'percent' => 1000], ['kind' => 'product', 'percent' => 500]] as $rate) {
+            CommissionRate::create($rate + ['starts_on' => $before->format('Y-m-d')]);
+        }
+        $staff = Member::whereIn('role', ['manager', 'reception', 'staff'])->orderBy('sort')->get();
+        // The most experienced of them has agreed on more.
+        CommissionRate::create(['member_id' => $staff->firstWhere('role', 'staff')->id, 'kind' => 'service', 'percent' => 1500, 'starts_on' => $before->format('Y-m-d')]);
+        TargetPlan::create(['starts_on' => now()->startOfMonth()->format('Y-m-d'), 'whole' => false, 'slabs' => [['from' => 1500000, 'percent' => 200], ['from' => 4000000, 'percent' => 400]]]);
+        foreach ($staff as $member) {
+            $salary = ['manager' => 2500000, 'reception' => 1500000][$member->role] ?? ['expert' => 1500000, 'senior' => 1200000, 'junior' => 800000][$member->level];
+            PayTerm::create(['member_id' => $member->id, 'starts_on' => $before->format('Y-m-d'), 'salary' => $salary, 'overtime' => 8000, 'board' => $member->level === 'junior' ? 150000 : 0, 'cut_absent' => true]);
+        }
+        $payroll = app(Payroll::class);
+        $clock = now();
+        Carbon::setTestNow(now()->startOfMonth()->addHours(11));
+        foreach ($staff as $member) {
+            $slip = $payroll->approve($member, $before->format('Y-m'), (string) Str::uuid(), null);
+            $payroll->pay($slip, ['uuid' => (string) Str::uuid(), 'method' => 'cash', 'amount' => $slip->net]);
+        }
+        Carbon::setTestNow($clock->copy()->subDays(min(4, $clock->day - 1)));
+        $payroll->advance($staff->where('role', 'staff')->values()[1], ['uuid' => (string) Str::uuid(), 'method' => 'cash', 'amount' => 200000, 'note' => 'বাসা ভাড়া']);
+        Carbon::setTestNow();
+    }
+
+    /** Attendance of the past days, shifts, a request for leave, and what customers said. */
+    private function staff(Branch $branch): void
+    {
+        $people = Member::whereIn('role', ['manager', 'reception', 'staff'])->orderBy('sort')->get();
+        $staff = $people->where('role', 'staff')->values();
+        $duty = app(Duty::class);
+        for ($ago = (int) $this->option('days'); $ago >= 0; $ago--) {
+            $day = today()->subDays($ago);
+            $open = Planner::open($branch, $day);
+            foreach ($open ? $people : [] as $n => $member) {
+                $in = $open['from'] + mt_rand(-10, 14);
+                if ($day->copy()->addMinutes($in)->isFuture()) {
+                    continue;
+                }
+                $status = $ago === 3 && $n === $people->count() - 1 ? 'absent' : 'present';
+                $out = $ago === 0 ? null : $open['to'] + ($ago === 2 && $member->is($staff[0]) ? 75 : mt_rand(0, 10));
+                $time = fn (int $m): string => sprintf('%02d:%02d', intdiv($m, 60) % 24, $m % 60);
+                $duty->mark($member, $day, ['status' => $status, 'in' => $time($in), 'out' => $out === null ? null : $time($out)]);
+            }
+        }
+        Shift::create(['name' => 'সকাল', 'from' => 600, 'to' => 960, 'is_active' => true]);
+        Shift::create(['name' => 'বিকাল', 'from' => 840, 'to' => 1200, 'is_active' => true]);
+        Leave::create(['member_id' => $staff[2]->id, 'from_day' => today()->addDays(6)->format('Y-m-d'), 'to_day' => today()->addDays(7)->format('Y-m-d'), 'kind' => 'casual', 'is_paid' => true, 'status' => 'asked', 'reason' => 'বোনের বিয়ে']);
+
+        $quality = app(Quality::class);
+        $said = [[5, 'কাজ খুব যত্ন করে করেছেন।'], [5, null], [4, null], [5, 'সময়মতো শেষ হয়েছে, ধন্যবাদ।'], [2, 'রঙটা যেমন চেয়েছিলাম তেমন হয়নি।'], [4, 'একটু অপেক্ষা করতে হয়েছে।'], [5, null], [4, null]];
+        $bills = Bill::with('items.shares')->where('status', 'issued')->whereNotNull('customer_id')->orderByDesc('id')->get()->filter(fn (Bill $b): bool => $b->items->contains('kind', 'service'))->values();
+        foreach ($said as $n => [$stars, $comment]) {
+            $bill = $bills[$n * 3] ?? null;
+            $bill && $quality->rate(Quality::ask($bill), $bill->items->where('kind', 'service')->mapWithKeys(fn ($i): array => [$i->id => $stars])->all(), $comment, 'online');
+        }
+        if ($poor = $bills[12] ?? null) {
+            $item = $poor->items->firstWhere('kind', 'service');
+            $by = $staff->first(fn (Member $m): bool => ! $item->shares->contains('member_id', $m->id));
+            $quality->redo($item, ['uuid' => (string) Str::uuid(), 'member_id' => $by->id, 'day' => today()->format('Y-m-d'), 'reason' => 'কাস্টমার যেমন চেয়েছিলেন তেমন হয়নি', 'move' => true]);
+        }
     }
 
     /** A bride who has booked, one who is still thinking, and a visit at a home today. @param list<Customer> $customers */

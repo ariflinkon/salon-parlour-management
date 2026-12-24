@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import './index.css'
 import { ApiError, BASE, PATH, whenSignedOut } from './lib/api'
-import { BootProvider, isBoss, isDesk, isOwner, Sync, useBootQuery, useLang } from './lib/boot'
+import { BootProvider, isBoss, isDesk, isOwner, paysStaff, Sync, useBootQuery, useLang } from './lib/boot'
 import { forget } from './lib/offline'
 import type { Boot } from './lib/types'
 import Board from './pages/Board'
@@ -35,6 +35,12 @@ const BridalView = lazy(() => import('./pages/Bridal').then((m) => ({ default: m
 const BridalForm = lazy(() => import('./pages/BridalForm'))
 const BridalSetup = lazy(() => import('./pages/BridalSetup'))
 const Visits = lazy(() => import('./pages/Visits'))
+const DutyPage = lazy(() => import('./pages/Duty'))
+const PayList = lazy(() => import('./pages/Pay').then((m) => ({ default: m.PayList })))
+const PayMember = lazy(() => import('./pages/Pay').then((m) => ({ default: m.PayMember })))
+const QualityPage = lazy(() => import('./pages/Quality'))
+const MyPay = lazy(() => import('./pages/MyPay'))
+const RatePage = lazy(() => import('./public/RatePage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 
 // "always": without internet a question is asked too, and answered from what was kept.
@@ -78,10 +84,13 @@ function Inside({ boot }: { boot: Boot }) {
                   {(boot.bridal || boot.bridal_files) && <><Route path="bridal" element={<BridalList />} /><Route path="bridal/new" element={<BridalForm />} /><Route path="bridal/:id" element={<BridalView />} /><Route path="bridal/:id/edit" element={<BridalForm />} /><Route path="visits" element={<Visits />} /></>}
                   {isBoss(boot) && boot.bridal && <Route path="bridal-setup" element={<BridalSetup />} />}
                   {isBoss(boot) && <><Route path="services" element={<Services />} /><Route path="people" element={<People />} /><Route path="places" element={<Places />} /><Route path="products" element={<Products />} /></>}
+                  {isBoss(boot) && <><Route path="duty" element={<DutyPage />} /><Route path="quality" element={<QualityPage />} /></>}
+                  {paysStaff(boot) && <><Route path="pay" element={<PayList />} /><Route path="pay/:id" element={<PayMember />} /></>}
+                  {!isOwner(boot) && <Route path="my" element={<MyPay />} />}
                   {isOwner(boot) && <Route path="settings" element={<SettingsPage />} />}
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
-              ) : <Routes><Route index element={<MyDay />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>}
+              ) : <Routes><Route index element={<MyDay />} /><Route path="my" element={<MyPay />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>}
             </Suspense>
           </Shell>
         </Sync>
@@ -106,6 +115,7 @@ function App() {
           <Route path="b/:slug" element={<BookPage />} />
           <Route path="b/:slug/:code" element={<AskPage />} />
           <Route path="q/:code" element={<QuotePage />} />
+          <Route path="r/:code" element={<RatePage />} />
           <Route path="tv/:key" element={<Tv />} />
           <Route path="join/:code" element={<Join />} />
           <Route path="*" element={<Salon />} />

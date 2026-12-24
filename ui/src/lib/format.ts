@@ -45,6 +45,11 @@ const DAYS = [['রবি', 'Sun'], ['সোম', 'Mon'], ['মঙ্গল', 'T
 const MONTHS = [['জানুয়ারি', 'Jan'], ['ফেব্রুয়ারি', 'Feb'], ['মার্চ', 'Mar'], ['এপ্রিল', 'Apr'], ['মে', 'May'], ['জুন', 'Jun'], ['জুলাই', 'Jul'], ['আগস্ট', 'Aug'], ['সেপ্টেম্বর', 'Sep'], ['অক্টোবর', 'Oct'], ['নভেম্বর', 'Nov'], ['ডিসেম্বর', 'Dec']] as const
 export const dayName = (n: number, long = true) => (getLang() === 'bn' ? DAYS[n]![0] + (long ? 'বার' : '') : DAYS[n]![1])
 export const date = (day: string, year = false) => `${num(+day.slice(8, 10))} ${tr(...(MONTHS[+day.slice(5, 7) - 1] as [string, string]))}${year ? ' ' + num(day.slice(0, 4)) : ''}`
+/** "2026-12" as December 2026. */
+export const monthName = (month: string) => `${tr(...(MONTHS[+month.slice(5, 7) - 1] as [string, string]))} ${num(month.slice(0, 4))}`
+export const addMonths = (month: string, n: number) => { const all = +month.slice(0, 4) * 12 + +month.slice(5, 7) - 1 + n; return `${Math.floor(all / 12)}-${pad((all % 12) + 1)}` }
+/** Hundredths of a percent, as people write it: 1250 is 12.5%. */
+export const percent = (n: number) => `${num(n / 100)}%`
 export function dayLabel(day: string) {
   const away = Math.round((Date.parse(day) - Date.parse(today())) / 86400_000)
   const near = away === 0 ? tr('আজ', 'Today') : away === 1 ? tr('আগামীকাল', 'Tomorrow') : away === -1 ? tr('গতকাল', 'Yesterday') : null

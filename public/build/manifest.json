@@ -1,13 +1,20 @@
 {
-  "_HoursEdit-BYwYseZO.js": {
-    "file": "assets/HoursEdit-BYwYseZO.js",
+  "_HoursEdit-Am7T6mm2.js": {
+    "file": "assets/HoursEdit-Am7T6mm2.js",
     "name": "HoursEdit",
     "imports": [
       "src/main.tsx"
     ]
   },
-  "_copy-CLFFw0QE.js": {
-    "file": "assets/copy-CLFFw0QE.js",
+  "_PaySlip-DPrnNqIV.js": {
+    "file": "assets/PaySlip-DPrnNqIV.js",
+    "name": "PaySlip",
+    "imports": [
+      "src/main.tsx"
+    ]
+  },
+  "_copy-Br7nlC0M.js": {
+    "file": "assets/copy-Br7nlC0M.js",
     "name": "copy",
     "imports": [
       "src/main.tsx"
@@ -26,7 +33,7 @@
     "src": "node_modules/@fontsource-variable/anek-bangla/files/anek-bangla-latin-standard-normal.woff2"
   },
   "src/main.tsx": {
-    "file": "assets/main-CDKG5Oor.js",
+    "file": "assets/main-jcAUViRL.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
@@ -39,10 +46,15 @@
       "src/pages/BridalForm.tsx",
       "src/pages/BridalSetup.tsx",
       "src/pages/Visits.tsx",
+      "src/pages/Duty.tsx",
+      "src/pages/Pay.tsx",
+      "src/pages/Quality.tsx",
+      "src/pages/MyPay.tsx",
+      "src/public/RatePage.tsx",
       "src/pages/SettingsPage.tsx"
     ],
     "css": [
-      "assets/main-D6DKI-G6.css"
+      "assets/main-DvZLKpcE.css"
     ],
     "assets": [
       "assets/anek-bangla-bengali-standard-normal-Biruuqlk.woff2",
@@ -51,7 +63,7 @@
     ]
   },
   "src/pages/Bridal.tsx": {
-    "file": "assets/Bridal-DLI3lDNi.js",
+    "file": "assets/Bridal-DXsslUcU.js",
     "name": "Bridal",
     "src": "src/pages/Bridal.tsx",
     "isDynamicEntry": true,
@@ -60,17 +72,17 @@
     ]
   },
   "src/pages/BridalForm.tsx": {
-    "file": "assets/BridalForm-BB2e-Oow.js",
+    "file": "assets/BridalForm-DQDPDMun.js",
     "name": "BridalForm",
     "src": "src/pages/BridalForm.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_copy-CLFFw0QE.js"
+      "_copy-Br7nlC0M.js"
     ]
   },
   "src/pages/BridalSetup.tsx": {
-    "file": "assets/BridalSetup-BL4pUMMH.js",
+    "file": "assets/BridalSetup-Cnb5yDR2.js",
     "name": "BridalSetup",
     "src": "src/pages/BridalSetup.tsx",
     "isDynamicEntry": true,
@@ -78,29 +90,68 @@
       "src/main.tsx"
     ]
   },
+  "src/pages/Duty.tsx": {
+    "file": "assets/Duty-rO5rflnW.js",
+    "name": "Duty",
+    "src": "src/pages/Duty.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
+    ]
+  },
+  "src/pages/MyPay.tsx": {
+    "file": "assets/MyPay-D8MxeQ0e.js",
+    "name": "MyPay",
+    "src": "src/pages/MyPay.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx",
+      "_PaySlip-DPrnNqIV.js",
+      "src/pages/Duty.tsx"
+    ]
+  },
+  "src/pages/Pay.tsx": {
+    "file": "assets/Pay-DbPqkW6_.js",
+    "name": "Pay",
+    "src": "src/pages/Pay.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx",
+      "_PaySlip-DPrnNqIV.js"
+    ]
+  },
+  "src/pages/Quality.tsx": {
+    "file": "assets/Quality-BTf19T9y.js",
+    "name": "Quality",
+    "src": "src/pages/Quality.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
+    ]
+  },
   "src/pages/SettingsPage.tsx": {
-    "file": "assets/SettingsPage-D4QaOeMD.js",
+    "file": "assets/SettingsPage-Dkc2Hwl2.js",
     "name": "SettingsPage",
     "src": "src/pages/SettingsPage.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_copy-CLFFw0QE.js",
-      "_HoursEdit-BYwYseZO.js"
+      "_copy-Br7nlC0M.js",
+      "_HoursEdit-Am7T6mm2.js"
     ]
   },
   "src/pages/Setup.tsx": {
-    "file": "assets/Setup-CXoyu6mU.js",
+    "file": "assets/Setup-CBJXx8Uc.js",
     "name": "Setup",
     "src": "src/pages/Setup.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_HoursEdit-BYwYseZO.js"
+      "_HoursEdit-Am7T6mm2.js"
     ]
   },
   "src/pages/Visits.tsx": {
-    "file": "assets/Visits-D3e0N2El.js",
+    "file": "assets/Visits-75wsV5CX.js",
     "name": "Visits",
     "src": "src/pages/Visits.tsx",
     "isDynamicEntry": true,
@@ -109,7 +160,7 @@
     ]
   },
   "src/public/BookPage.tsx": {
-    "file": "assets/BookPage-BZ3DHrzg.js",
+    "file": "assets/BookPage-F7tOsBy7.js",
     "name": "BookPage",
     "src": "src/public/BookPage.tsx",
     "isDynamicEntry": true,
@@ -118,7 +169,7 @@
     ]
   },
   "src/public/QuotePage.tsx": {
-    "file": "assets/QuotePage-CPGG96EE.js",
+    "file": "assets/QuotePage-jW4GExmw.js",
     "name": "QuotePage",
     "src": "src/public/QuotePage.tsx",
     "isDynamicEntry": true,
@@ -127,8 +178,18 @@
       "src/public/BookPage.tsx"
     ]
   },
+  "src/public/RatePage.tsx": {
+    "file": "assets/RatePage-BkgZ-lCb.js",
+    "name": "RatePage",
+    "src": "src/public/RatePage.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx",
+      "src/public/BookPage.tsx"
+    ]
+  },
   "src/public/Tv.tsx": {
-    "file": "assets/Tv-B3rC7uJ2.js",
+    "file": "assets/Tv-DtkXnXNy.js",
     "name": "Tv",
     "src": "src/public/Tv.tsx",
     "isDynamicEntry": true,

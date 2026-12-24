@@ -43,6 +43,8 @@ export function Sync({ boot, children }: { boot: Boot; children: ReactNode }) {
 
 export const isDesk = (boot: Boot) => boot.me.role !== 'staff'
 export const isBoss = (boot: Boot) => boot.me.role === 'owner' || boot.me.role === 'manager'
+/** Whether this person settles the wages of others. */
+export const paysStaff = (boot: Boot) => boot.me.pays
 export const isOwner = (boot: Boot) => boot.me.role === 'owner'
 export const memberOf = (boot: Boot, id: number | null | undefined): Member | undefined => boot.members.find((m) => m.id === id)
 export const serviceOf = (boot: Boot, id: number | null | undefined): Service | undefined => boot.services.find((s) => s.id === id)

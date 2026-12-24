@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { Armchair, BellRing, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Gem, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, UserRoundPlus, UsersRound, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
+import { Armchair, BellRing, CalendarCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Gem, HandCoins, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, Star, UserRoundPlus, UsersRound, Wallet, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { get, post } from '../lib/api'
-import { isBoss, isDesk, isOwner, useBoot, useOnline, useWaiting } from '../lib/boot'
+import { isBoss, isDesk, isOwner, paysStaff, useBoot, useOnline, useWaiting } from '../lib/boot'
 import { num } from '../lib/format'
 import { getLang, setLang, tr } from '../lib/i18n'
 import { forget } from '../lib/offline'
@@ -18,7 +18,8 @@ const KEY = 'salon_sidebar'
 export const useRequests = (on: boolean) => useQuery({ queryKey: ['requests'], queryFn: () => get<{ bookings: Booking[] }>('requests'), refetchInterval: 30_000, enabled: on })
 
 function pages(boot: Boot, requests: number): Page[][] {
-  if (!isDesk(boot)) return [[{ to: '/', icon: CalendarDays, name: tr('আমার কাজ', 'My work') }]]
+  const mine: Page = { to: '/my', icon: Wallet, name: tr('আমার হিসাব ও ছুটি', 'My pay and leave') }
+  if (!isDesk(boot)) return [[{ to: '/', icon: CalendarDays, name: tr('আমার কাজ', 'My work') }, mine]]
   return [
     [
       { to: '/', icon: CalendarDays, name: tr('বুকিং বোর্ড', 'Booking board') },
@@ -32,6 +33,12 @@ function pages(boot: Boot, requests: number): Page[][] {
       { to: '/bills', icon: ReceiptText, name: tr('বিল ও বকেয়া', 'Bills and dues') },
       { to: '/day', icon: WalletCards, name: tr('দিনের হিসাব', 'Day sheet') },
       { to: '/customers', icon: UsersRound, name: tr('কাস্টমার', 'Customers') },
+    ],
+    [
+      ...(isBoss(boot) ? [{ to: '/duty', icon: CalendarCheck, name: tr('হাজিরা ও ছুটি', 'Attendance and leave') }] : []),
+      ...(paysStaff(boot) ? [{ to: '/pay', icon: HandCoins, name: tr('বেতন ও কমিশন', 'Wages and commission') }] : []),
+      ...(isBoss(boot) ? [{ to: '/quality', icon: Star, name: tr('কাজের মান', 'Quality of work') }] : []),
+      ...(isOwner(boot) ? [] : [mine]),
     ],
     isBoss(boot) ? [
       { to: '/services', icon: Scissors, name: tr('সার্ভিস ও দাম', 'Services and prices') },
@@ -136,10 +143,13 @@ export function Shell({ children }: { children: ReactNode }) {
           <button type="button" onClick={() => setMore(true)} className="relative flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs text-soft"><Menu size={22} strokeWidth={1.8} aria-hidden />{tr('আরও', 'More')}{requests > 0 && <span className="absolute top-2 right-[24%] size-2.5 bg-accent" />}</button>
         </nav>
       )}
-      {!desk && <div className="fixed inset-x-0 bottom-0 z-30 flex border-t border-rule bg-white pb-[env(safe-area-inset-bottom)] desk:hidden">
-        <Button look="quiet" className="grow" icon={Languages} onClick={() => setLang(getLang() === 'bn' ? 'en' : 'bn')}>{getLang() === 'bn' ? 'English' : 'বাংলা'}</Button>
-        <Button look="quiet" className="grow" icon={LogOut} busy={busy} onClick={leave}>{tr('বের হন', 'Sign out')}</Button>
-      </div>}
+      {!desk && (
+        <nav aria-label={tr('মেনু', 'Menu')} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-rule bg-white pb-[env(safe-area-inset-bottom)] desk:hidden">
+          {groups[0]!.map((p) => <NavLink key={p.to} to={p.to} end className={({ isActive }) => cx('flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs', isActive ? 'font-semibold text-brand' : 'text-soft')}><p.icon size={22} strokeWidth={1.8} aria-hidden /><span className="narrow">{p.to === '/' ? tr('আমার কাজ', 'My work') : tr('আমার হিসাব', 'My pay')}</span></NavLink>)}
+          <button type="button" onClick={() => setLang(getLang() === 'bn' ? 'en' : 'bn')} className="flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs text-soft"><Languages size={22} strokeWidth={1.8} aria-hidden />{getLang() === 'bn' ? 'English' : 'বাংলা'}</button>
+          <button type="button" disabled={busy} onClick={leave} className="flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs text-soft"><LogOut size={22} strokeWidth={1.8} aria-hidden />{tr('বের হন', 'Sign out')}</button>
+        </nav>
+      )}
 
       {quick && (
         <Sheet title={tr('কুইক অ্যাকশন', 'Quick actions')} onClose={() => setQuick(false)}>

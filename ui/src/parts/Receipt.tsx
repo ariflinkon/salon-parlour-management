@@ -60,21 +60,27 @@ export function Paper({ bill: b, size }: { bill: Partial<Bill>; size: Size }) {
   )
 }
 
+/** The place for what is printed: it stands beside the app, and on paper it is all there is. */
+export function usePrint() {
+  const [place] = useState(() => { let d = document.getElementById('print'); if (!d) { d = document.createElement('div'); d.id = 'print'; document.body.append(d) } return d })
+  const print = (page: string) => {
+    const style = document.createElement('style')
+    style.textContent = `@page { size: ${page}; margin: 0 }`
+    document.head.append(style)
+    window.addEventListener('afterprint', () => style.remove(), { once: true })
+    window.print()
+  }
+  return [place, print] as const
+}
+
 /** The receipt as it comes out of the printer, with its size, and the button for it. */
 export function ReceiptPrint({ bill, now }: { bill: Partial<Bill>; now?: boolean }) {
   const boot = useBoot()
   const [size, setSize] = useState<Size>(boot.settings.receipt_size)
   const paper = useRef<HTMLDivElement>(null)
-  const [place] = useState(() => { let d = document.getElementById('print'); if (!d) { d = document.createElement('div'); d.id = 'print'; document.body.append(d) } return d })
-  const print = () => {
-    // A roll has no page height, so the page gets the height of the receipt.
-    const height = Math.ceil((paper.current!.offsetHeight / 96) * 25.4) + 4
-    const style = document.createElement('style')
-    style.textContent = `@page { size: ${size === 'a4' ? 'A4' : `${WIDTH[size]}mm ${height}mm`}; margin: 0 }`
-    document.head.append(style)
-    window.addEventListener('afterprint', () => style.remove(), { once: true })
-    window.print()
-  }
+  const [place, open] = usePrint()
+  // A roll has no page height, so the page gets the height of the receipt.
+  const print = () => open(size === 'a4' ? 'A4' : `${WIDTH[size]}mm ${Math.ceil((paper.current!.offsetHeight / 96) * 25.4) + 4}mm`)
   useEffect(() => { if (now) { const t = setTimeout(() => void document.fonts.ready.then(print), 250); return () => clearTimeout(t) } }, [])
   return (
     <>

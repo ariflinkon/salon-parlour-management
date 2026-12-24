@@ -185,6 +185,7 @@ function Grid({ data, by, onOpen }: { data: Day; by: 'member' | 'place'; onOpen:
   if (!columns.length) return <div className="px-4 py-14 text-center"><p className="font-semibold">{by === 'member' ? tr('এখনো কোনো কর্মচারী যোগ করা হয়নি।', 'No staff yet.') : tr('এখনো কোনো চেয়ার যোগ করা হয়নি।', 'No chairs yet.')}</p><Button look="main" className="mt-3" onClick={() => navigate(by === 'member' ? '/people' : '/places')}>{by === 'member' ? tr('কর্মচারী যোগ করুন', 'Add staff') : tr('চেয়ার যোগ করুন', 'Add chairs')}</Button></div>
 
   const ghost = drag?.moved ? drag : null
+  const awayOf = (c: Column) => (c.kind !== 'member' ? null : data.away?.[c.id] === 'leave' ? tr('ছুটিতে', 'On leave') : data.away?.[c.id] === 'absent' ? tr('অনুপস্থিত', 'Absent') : null)
   return (
     <>
       {!data.open && <p className="bg-wait-wash px-4 py-1.5 text-sm font-medium text-wait desk:px-7">{tr('এই দিন পার্লার বন্ধ।', 'The salon is closed on this day.')}</p>}
@@ -194,7 +195,7 @@ function Grid({ data, by, onOpen }: { data: Day; by: 'member' | 'place'; onOpen:
           <div className="sticky top-0 left-0 z-20 border-r border-b border-rule bg-ground" />
           {columns.map((c) => (
             <button key={c.id} type="button" onClick={() => setPause(c)} title={tr('বিরতি বা ছুটি দিন', 'Add a break or leave')} className="group sticky top-0 z-10 flex items-center justify-between gap-1 border-r border-b border-line border-b-rule bg-ground px-2.5 py-1.5 text-left leading-tight">
-              <span className="min-w-0"><span className="block truncate font-semibold">{c.name}</span><span className="block text-xs text-soft">{c.under}</span></span>
+              <span className="min-w-0"><span className="block truncate font-semibold">{c.name}</span><span className={cx('block text-xs', awayOf(c) ? 'font-semibold text-wait' : 'text-soft')}>{awayOf(c) ?? c.under}</span></span>
               <Coffee size={16} aria-hidden className="shrink-0 text-rule group-hover:text-accent" />
             </button>
           ))}
@@ -205,7 +206,8 @@ function Grid({ data, by, onOpen }: { data: Day; by: 'member' | 'place'; onOpen:
           {columns.map((c) => {
             const mine = rows.filter((r) => (c.kind === 'member' ? r.item.member_id : r.item.place_id) === c.id)
             const waits = c.kind === 'member' ? mine.filter((r) => r.item.wait_min > 0).map((r) => { const s = minutesOf(r.item.starts_at) + r.item.work_min; return [r.item.id, s, s + r.item.wait_min] as const }) : []
-            const works = data.open && c.kind === 'member' ? (boot.members.find((m) => m.id === c.id)?.hours ? boot.members.find((m) => m.id === c.id)!.hours![weekday(data.day)] ?? null : data.open) : data.open
+            const own = c.kind === 'member' ? boot.members.find((m) => m.id === c.id)?.hours : null
+            const works = c.kind === 'member' && data.away?.[c.id] ? null : c.kind === 'member' && data.duty && c.id in data.duty ? data.duty[c.id] : data.open && own ? own[weekday(data.day)] ?? null : data.open
             return (
               <div key={c.id} data-column={c.id} onClick={(e) => add(e, c)} className="relative cursor-copy border-r border-line"
                 style={{ height: (to - from) * PX, backgroundImage: `linear-gradient(to bottom, var(--color-line) 1px, transparent 1px), linear-gradient(to bottom, #f5eff1 1px, transparent 1px)`, backgroundSize: `100% ${60 * PX}px, 100% ${15 * PX}px` }}>

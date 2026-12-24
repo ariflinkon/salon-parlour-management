@@ -9,9 +9,9 @@ import { cleanPhone, clock, date, latin, num, phone, today } from '../lib/format
 import { tr } from '../lib/i18n'
 import { HoursEdit, hoursRight } from '../parts/HoursEdit'
 import { Bar, Body } from '../parts/Shell'
-import { Area, Ask, Button, Check, Choice, cx, Empty, Field, Input, Loaded, Money, Part, Row, Rows, Select, Sheet, useToast, useWork, Whole } from '../parts/ui'
+import { Area, Ask, Button, Check, Choice, Empty, Field, Input, Loaded, Money, Part, Row, Rows, Select, Sheet, Tabs, useToast, useWork, Whole } from '../parts/ui'
 
-const TABS = () => [['salon', tr('পার্লার', 'Salon')], ['hours', tr('সময়সূচি', 'Hours')], ['online', tr('অনলাইন বুকিং', 'Online booking')], ['bill', tr('বিল ও রসিদ', 'Bills')], ['devices', tr('ডিভাইস ও টিভি', 'Devices and TV')], ['log', tr('কাজের রেকর্ড', 'Record')]] as const
+const TABS = () => [['salon', tr('পার্লার', 'Salon')], ['hours', tr('সময়সূচি', 'Hours')], ['online', tr('অনলাইন বুকিং', 'Online booking')], ['bill', tr('বিল ও রসিদ', 'Bills')], ['staff', tr('কর্মচারী', 'Staff')], ['devices', tr('ডিভাইস ও টিভি', 'Devices and TV')], ['log', tr('কাজের রেকর্ড', 'Record')]] as const
 
 export default function SettingsPage() {
   const [query, setQuery] = useSearchParams()
@@ -19,10 +19,8 @@ export default function SettingsPage() {
   return (
     <>
       <Bar title={tr('সেটিংস', 'Settings')} />
-      <nav aria-label={tr('সেটিংসের ভাগ', 'Parts of the settings')} className="flex gap-5 overflow-x-auto border-b border-line bg-white px-4 [scrollbar-width:none] desk:px-7">
-        {TABS().map(([key, name]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => setQuery({ tab: key }, { replace: true })} className={cx('min-h-12 shrink-0 border-b-2', tab === key ? 'border-brand font-semibold text-brand' : 'border-transparent text-soft hover:text-ink')}>{name}</button>)}
-      </nav>
-      <Body><div className="max-w-2xl">{{ salon: <Salon />, hours: <HoursTab />, online: <Online />, bill: <BillTab />, devices: <Devices />, log: <Log /> }[tab] ?? <Salon />}</div></Body>
+      <Tabs label={tr('সেটিংসের ভাগ', 'Parts of the settings')} value={tab} onChange={(key) => setQuery({ tab: key }, { replace: true })} tabs={TABS() as readonly (readonly [string, string])[]} />
+      <Body><div className="max-w-2xl">{{ salon: <Salon />, hours: <HoursTab />, online: <Online />, bill: <BillTab />, staff: <StaffTab />, devices: <Devices />, log: <Log /> }[tab] ?? <Salon />}</div></Body>
     </>
   )
 }
@@ -175,6 +173,26 @@ function BillTab() {
   )
 }
 
+function StaffTab() {
+  const s = useBoot().settings
+  const [busy, save] = useSave()
+  const [row, setRow] = useState({ commission_on: s.commission_on, clock: s.clock, manager_pay: s.manager_pay })
+  return (
+    <>
+      <Part title={tr('কমিশন কিসের ওপর', 'What commission is taken of')}>
+        <Choice wrap label={tr('কমিশন কিসের ওপর', 'What commission is taken of')} value={row.commission_on} onChange={(commission_on) => setRow({ ...row, commission_on })} options={[{ value: 'net', label: tr('ছাড়ের পরের দামে', 'The price after the discount') }, { value: 'gross', label: tr('ছাড়ের আগের দামে', 'The price before the discount') }]} />
+        <p className="mt-2 text-sm text-soft">{row.commission_on === 'net' ? tr('৳২,০০০ টাকার কাজে ১০% ছাড় দিলে কমিশন হবে ৳১,৮০০ টাকার ওপর।', 'With 10% off a service of ৳2,000, commission is taken of ৳1,800.') : tr('৳২,০০০ টাকার কাজে ১০% ছাড় দিলেও কমিশন হবে ৳২,০০০ টাকার ওপর।', 'With 10% off a service of ৳2,000, commission is still taken of ৳2,000.')} {tr('বদলালে এরপরের বিল থেকে কার্যকর হবে।', 'A change counts for bills made after it.')}</p>
+      </Part>
+      <Part title={tr('হাজিরা', 'Attendance')}>
+        <Choice wrap label={tr('হাজিরা', 'Attendance')} value={row.clock} onChange={(clock) => setRow({ ...row, clock })} options={[{ value: 'counter', label: tr('কাউন্টারের ডিভাইসে', 'On the device at the counter') }, { value: 'any', label: tr('নিজের ফোনেও', 'Also on their own phone') }, { value: 'off', label: tr('শুধু ম্যানেজার লিখবেন', 'Only the manager writes it') }]} />
+        <p className="mt-2 text-sm text-soft">{tr('কর্মচারী PIN দিয়ে ঢুকে "এসেছি" ও "যাচ্ছি" চাপবেন।', 'Staff sign in with their PIN and press "I am here" and "I am leaving".')}</p>
+      </Part>
+      <Part title={tr('বেতনের হিসাব', 'Wages')}><Check checked={row.manager_pay} onChange={(manager_pay) => setRow({ ...row, manager_pay })} hint={tr('নিজের বেতন তিনি কখনোই নিজে বদলাতে পারবেন না।', 'They can never change their own.')}>{tr('ম্যানেজার সবার বেতন ও কমিশন দেখতে ও দিতে পারবেন', 'A manager may see and settle the wages of everybody')}</Check></Part>
+      <Save busy={busy} onClick={() => save(() => put('settings', row))} />
+    </>
+  )
+}
+
 interface Device { id: number; name: string; member: string | null; seen_at: string | null }
 function Devices() {
   const boot = useBoot()
@@ -219,6 +237,10 @@ interface Entry { id: number; at: string; who: string | null; action: string; su
 function Log() {
   const query = useQuery({ queryKey: ['audits'], queryFn: () => get<{ rows: Entry[] }>('settings/audits') })
   const word = (a: string) => ({ 'bill.discount': tr('ছাড় দিয়েছেন', 'Gave a discount'), 'bill.refund': tr('টাকা ফেরত দিয়েছেন', 'Refunded'), 'bill.void': tr('বিল বাতিল করেছেন', 'Voided a bill'), 'booking.cancelled': tr('বুকিং বাতিল করেছেন', 'Cancelled a booking'), 'booking.no_show': tr('আসেননি লিখেছেন', 'Marked a no-show'), 'advance.return': tr('অগ্রিম ফেরত দিয়েছেন', 'Gave back an advance'),
-    'bridal.cancel': tr('ব্রাইডাল ফাইল বাতিল করেছেন', 'Cancelled a bridal file'), 'photo.delete': tr('ছবি মুছেছেন', 'Deleted a picture'), 'member.add': tr('কর্মচারী যোগ করেছেন', 'Added a person'), 'member.change': tr('কর্মচারীর তথ্য বদলেছেন', 'Changed a person'), 'device.add': tr('ডিভাইস যোগ করেছেন', 'Added a device'), 'device.remove': tr('ডিভাইস সরিয়েছেন', 'Removed a device'), 'settings.wallets': tr('পেমেন্ট নম্বর বদলেছেন', 'Changed the payment numbers'), 'settings.qr': tr('বাংলা QR বদলেছেন', 'Changed the Bangla QR'), 'deposit.accept': tr('অগ্রিমের TrxID গ্রহণ করেছেন', 'Accepted a TrxID'), 'deposit.refuse': tr('TrxID ফিরিয়েছেন', 'Refused a TrxID') })[a] ?? a
+    'bridal.cancel': tr('ব্রাইডাল ফাইল বাতিল করেছেন', 'Cancelled a bridal file'), 'photo.delete': tr('ছবি মুছেছেন', 'Deleted a picture'), 'member.add': tr('কর্মচারী যোগ করেছেন', 'Added a person'), 'member.change': tr('কর্মচারীর তথ্য বদলেছেন', 'Changed a person'), 'device.add': tr('ডিভাইস যোগ করেছেন', 'Added a device'), 'device.remove': tr('ডিভাইস সরিয়েছেন', 'Removed a device'), 'settings.wallets': tr('পেমেন্ট নম্বর বদলেছেন', 'Changed the payment numbers'), 'settings.qr': tr('বাংলা QR বদলেছেন', 'Changed the Bangla QR'), 'deposit.accept': tr('অগ্রিমের TrxID গ্রহণ করেছেন', 'Accepted a TrxID'), 'deposit.refuse': tr('TrxID ফিরিয়েছেন', 'Refused a TrxID'),
+    'commission.rate': tr('কমিশনের হার দিয়েছেন', 'Set a commission rate'), 'commission.target': tr('টার্গেট দিয়েছেন', 'Set a target'), 'pay.terms': tr('বেতন ঠিক করেছেন', 'Set a salary'), 'pay.bonus': tr('বোনাস লিখেছেন', 'Added a bonus'), 'pay.extra': tr('বাড়তি টাকা লিখেছেন', 'Added something extra'), 'pay.cut': tr('বেতন থেকে কাটা লিখেছেন', 'Took something off the wages'),
+    'slip.approve': tr('বেতন অনুমোদন করেছেন', 'Approved the wages'), 'slip.void': tr('বেতনের স্লিপ বাতিল করেছেন', 'Voided a pay slip'), 'staff.salary': tr('বেতন দিয়েছেন', 'Paid wages'), 'staff.advance': tr('কর্মচারীর অগ্রিম লিখেছেন', 'Recorded a staff advance'), 'staff.tips': tr('টিপস বুঝিয়ে দিয়েছেন', 'Handed over tips'), 'staff.undo': tr('কর্মচারীর পেমেন্ট ফিরিয়ে নিয়েছেন', 'Took back a staff payment'),
+    'attendance.change': tr('হাজিরা বদলেছেন', 'Changed attendance'), 'attendance.clear': tr('হাজিরা মুছেছেন', 'Cleared attendance'), 'leave.approved': tr('ছুটি দিয়েছেন', 'Approved leave'), 'leave.refused': tr('ছুটি দেননি', 'Refused leave'), 'leave.dropped': tr('ছুটি তুলে নিয়েছেন', 'Dropped a leave'), 'work.redo': tr('আবার করা কাজ লিখেছেন', 'Recorded work done again'),
+    'settings.commission_on': tr('কমিশনের নিয়ম বদলেছেন', 'Changed the rule of commission'), 'settings.manager_pay': tr('ম্যানেজারের বেতন দেখার অনুমতি বদলেছেন', 'Changed whether a manager sees wages') })[a] ?? a
   return <Part title={tr('টাকা, বাতিল ও নিরাপত্তার কাজ', 'Money, voids and security')}><Loaded query={query}>{({ rows }) => rows.length ? <ul className="divide-y divide-line border-y border-line bg-white">{rows.map((r) => <li key={r.id} className="px-4 py-2 leading-snug"><span className="font-medium">{r.who ?? tr('সিস্টেম', 'System')}</span> {word(r.action)} {r.subject && <span className="text-accent">{/^\d{11}$/.test(latin(r.subject)) ? phone(r.subject) : num(r.subject)}</span>}<span className="block text-sm text-soft">{date(r.at.slice(0, 10))}, {clock(r.at)}{typeof r.details?.reason === 'string' && ` · ${r.details.reason}`}</span></li>)}</ul> : <Empty title={tr('এখনো কোনো রেকর্ড নেই', 'Nothing yet')} />}</Loaded></Part>
 }

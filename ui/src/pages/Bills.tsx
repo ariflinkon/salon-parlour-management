@@ -1,17 +1,18 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Banknote, MessageCircle, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { Banknote, MessageCircle, RotateCcw, Search, Star, Trash2 } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { get, post, uuid } from '../lib/api'
-import { isBoss, useBoot, useRefresh, useWaiting } from '../lib/boot'
-import { clock, date, latin, num, phone, taka } from '../lib/format'
+import { isBoss, useBoot, useRefresh, useWaiting, workers } from '../lib/boot'
+import { clock, date, latin, num, phone, taka, today } from '../lib/format'
 import { tr } from '../lib/i18n'
-import { billText, share } from '../lib/share'
-import type { Bill, BillHead, Method } from '../lib/types'
+import { billText, rateText, share } from '../lib/share'
+import type { Bill, BillHead, BillLine, Method } from '../lib/types'
 import { METHODS, methodWord } from '../lib/words'
 import { ReceiptPrint } from '../parts/Receipt'
 import { Bar, Body } from '../parts/Shell'
-import { Ask, Button, Check, Choice, cx, Empty, Field, Input, Loaded, Money, Part, Row, Rows, Select, Sheet, Tag, useToast, useWork, Whole } from '../parts/ui'
+import { StarPick, Stars } from '../parts/Stars'
+import { Area, Ask, Button, Check, Choice, cx, Empty, Field, Input, Loaded, Money, Part, Row, Rows, Select, Sheet, Tag, useToast, useWork, Whole } from '../parts/ui'
 
 export const BillTag = ({ bill: b }: { bill: BillHead }) => (b.status === 'void' ? <Tag tone="bad">{tr('বাতিল', 'Void')}</Tag> : b.due > 0 ? <Tag tone="bad">{tr(`বকেয়া ${taka(b.due)}`, `Due ${taka(b.due)}`)}</Tag> : <Tag tone="ok">{tr('পরিশোধিত', 'Paid')}</Tag>)
 
@@ -59,7 +60,9 @@ export function BillView() {
   const [query] = useSearchParams()
   const boot = useBoot()
   const refresh = useRefresh()
-  const [ask, setAsk] = useState<'pay' | 'refund' | 'void' | null>(null)
+  const [ask, setAsk] = useState<'pay' | 'refund' | 'void' | 'rate' | null>(null)
+  const [redo, setRedo] = useState<BillLine | null>(null)
+  const [busy, work] = useWork()
   const bill = useQuery({ queryKey: ['bill', id], queryFn: () => get<{ bill: Bill }>(`bills/${id}`) })
   return (
     <>
@@ -79,11 +82,17 @@ export function BillView() {
                 {b.status === 'issued' && b.due > 0 && <Button look="main" icon={Banknote} onClick={() => setAsk('pay')}>{tr('বকেয়া নিন', 'Take the due')}</Button>}
                 {boot.share && b.status === 'issued' && <Button look={query.get('new') ? 'main' : 'line'} icon={MessageCircle} onClick={() => share('receipt', b.customer?.phone, billText(boot, 'receipt', b))}>{tr('WhatsApp-এ রসিদ', 'Receipt on WhatsApp')}</Button>}
                 {boot.share && b.status === 'issued' && b.due > 0 && <Button icon={MessageCircle} onClick={() => share('due', b.customer?.phone, billText(boot, 'due', b))}>{tr('বকেয়ার কথা জানান', 'Remind of the due')}</Button>}
+                {b.can_rate && !b.rating && b.items.some((i) => i.kind === 'service') && <>
+                  {boot.share && <Button icon={Star} busy={busy} onClick={() => work(async () => { const { code } = await post<{ code: string }>(`bills/${b.id}/rating-link`); share('rate', b.customer?.phone, rateText(boot, b.customer?.name, code)) })}>{tr('মতামত চান', 'Ask for a rating')}</Button>}
+                  <Button look="quiet" onClick={() => setAsk('rate')}>{tr('কাস্টমার মুখে বলেছেন', 'Told at the counter')}</Button></>}
                 {isBoss(boot) && b.status === 'issued' && <><Button icon={RotateCcw} onClick={() => setAsk('refund')}>{tr('টাকা ফেরত', 'Refund')}</Button><Button look="danger" icon={Trash2} onClick={() => setAsk('void')}>{tr('বিল বাতিল', 'Void the bill')}</Button></>}
               </div>
               <Part title={tr('কী নিয়েছেন', 'What was sold')}>
                 <ul className="divide-y divide-line border-y border-line bg-white">{b.items.map((i) => (
-                  <li key={i.id} className="flex justify-between gap-3 px-4 py-2.5"><div className="leading-snug"><p className="font-medium">{i.name}{i.qty > 1 && ` × ${num(i.qty)}`}</p><p className="text-sm text-soft">{i.staff.map((s) => s.name + (i.staff.length > 1 ? ` ${num(s.share / 100)}%` : '')).join(', ')}{i.refunded > 0 && <span className="text-bad"> {tr(`ফেরত ${taka(i.refunded)}`, `Refunded ${taka(i.refunded)}`)}</span>}</p></div><span className="font-medium">{taka(i.unit_price * i.qty)}</span></li>
+                  <li key={i.id} className="flex justify-between gap-3 px-4 py-2.5"><div className="leading-snug"><p className="font-medium">{i.name}{i.qty > 1 && ` × ${num(i.qty)}`}</p><p className="text-sm text-soft">{i.staff.map((s) => s.name + (i.staff.length > 1 ? ` ${num(s.share / 100)}%` : '')).join(', ')}{i.refunded > 0 && <span className="text-bad"> {tr(`ফেরত ${taka(i.refunded)}`, `Refunded ${taka(i.refunded)}`)}</span>}</p>
+                    {b.rating?.stars[i.id] && <Stars n={b.rating.stars[i.id]!} />}
+                    {i.redos?.map((r, n) => <p key={n} className="text-sm text-wait">{tr(`${date(r.day)} আবার করেছেন ${r.by}: ${r.reason}`, `Done again on ${date(r.day)} by ${r.by}: ${r.reason}`)}</p>)}
+                    {isBoss(boot) && b.status === 'issued' && i.kind === 'service' && <button type="button" onClick={() => setRedo(i)} className="min-h-8 text-sm font-medium text-brand underline underline-offset-2">{tr('আবার করতে হয়েছে', 'Had to be done again')}</button>}</div><span className="font-medium">{taka(i.unit_price * i.qty)}</span></li>
                 ))}</ul>
                 <Rows className="border-t-0">
                   {b.discount > 0 && <Row label={<>{tr('ছাড়', 'Discount')}{b.discount_reason && ` (${b.discount_reason})`}</>}>−{taka(b.discount)}</Row>}
@@ -92,12 +101,15 @@ export function BillView() {
                   {b.refunded > 0 && <Row label={tr('ফেরত', 'Refunded')}>{taka(b.refunded)}</Row>}
                   {b.due > 0 && <Row strong tone="bad" label={tr('বকেয়া', 'Due')}>{taka(b.due)}</Row>}
                 </Rows>
+                {b.rating?.comment && <p className="mt-3 border-l-4 border-accent bg-white px-4 py-2 whitespace-pre-line">{b.rating.comment}<span className="block text-sm text-soft">{tr('কাস্টমারের মতামত', 'From the customer')}, {date(b.rating.at.slice(0, 10))}</span></p>}
               </Part>
               <Part title={tr('টাকার লেনদেন', 'Payments')}>
                 {b.payments.length ? <ul className="divide-y divide-line border-y border-line bg-white">{b.payments.map((p) => <li key={p.id} className="flex justify-between gap-3 px-4 py-2"><span>{methodWord(p.method)}{p.trx && <span className="text-sm text-soft"> {p.trx}</span>}<span className="block text-sm text-soft">{{ bill: tr('বিলের সময়', 'With the bill'), due: tr('বকেয়া পরিশোধ', 'Due paid'), tip: tr('টিপস', 'Tip'), refund: tr('ফেরত', 'Refund'), void: tr('বিল বাতিল', 'Void'), advance: tr('অগ্রিম', 'Advance') }[p.kind]}, {date(p.at.slice(0, 10))} {clock(p.at)}</span></span><span className={cx('font-medium', p.amount < 0 && 'text-bad')}>{taka(p.amount)}</span></li>)}</ul> : <Empty title={tr('এখনো টাকা দেওয়া হয়নি', 'Nothing was paid yet')} />}
               </Part>
             </div>
             <div><ReceiptPrint bill={b} /></div>
+            {ask === 'rate' && <Rate bill={b} onClose={() => setAsk(null)} />}
+            {redo && <Redo line={redo} onClose={() => setRedo(null)} />}
             {ask === 'pay' && <PayDue bill={b} onClose={() => setAsk(null)} />}
             {ask === 'refund' && <Refund bill={b} onClose={() => setAsk(null)} />}
             {ask === 'void' && <Ask title={tr('বিল বাতিল', 'Void the bill')} text={tr(`${taka(b.paid)} যেভাবে নেওয়া হয়েছিল সেভাবেই হিসাব থেকে উল্টে যাবে, পণ্য স্টকে ফিরবে। বিলটি মুছবে না, বাতিল হিসেবে থাকবে।`, `The ${taka(b.paid)} is reversed the way it was paid, and products go back into stock. The bill is not deleted; it stays as void.`)} reason={tr('কারণ', 'Reason')} yes={tr('বাতিল করুন', 'Void it')} danger onYes={async (reason) => { await post(`bills/${b.id}/void`, { reason }); await refresh() }} onClose={() => setAsk(null)} />}
@@ -105,6 +117,39 @@ export function BillView() {
         )}</Loaded>
       </Body>
     </>
+  )
+}
+
+/** What the customer said at the counter, written down for them. */
+function Rate({ bill, onClose }: { bill: Bill; onClose: () => void }) {
+  const refresh = useRefresh()
+  const [busy, work] = useWork()
+  const [stars, setStars] = useState<Record<number, number>>({})
+  const [comment, setComment] = useState('')
+  return (
+    <Sheet title={tr('কাস্টমার যা বলেছেন', 'What the customer said')} onClose={onClose} foot={<Button look="main" className="grow" busy={busy} disabled={!Object.keys(stars).length} onClick={() => work(async () => { await post(`bills/${bill.id}/rating`, { stars, comment: comment.trim() || null }); await refresh(); onClose() })}>{tr('সংরক্ষণ করুন', 'Save')}</Button>}>
+      <StarPick items={bill.items.filter((i) => i.kind === 'service').map((i) => ({ id: i.id, name: i.name, staff: i.staff.map((s) => s.name) }))} value={stars} onChange={setStars} />
+      <Field className="mt-4" label={tr('কথা', 'Words')}><Area value={comment} maxLength={600} onChange={(e) => setComment(e.target.value)} /></Field>
+      <p className="mt-3 text-sm text-soft">{tr('একটি বিলের মতামত একবারই নেওয়া যায়, পরে বদলানো যায় না।', 'A bill is rated once, and it cannot be changed later.')}</p>
+    </Sheet>
+  )
+}
+function Redo({ line, onClose }: { line: BillLine; onClose: () => void }) {
+  const boot = useBoot()
+  const refresh = useRefresh()
+  const [busy, work] = useWork()
+  const [key] = useState(uuid)
+  const [r, setR] = useState({ member_id: line.staff[0]?.member_id ?? 0, day: today(), reason: '', move: true })
+  const same = line.staff.length === 1 && line.staff[0]!.member_id === r.member_id
+  return (
+    <Sheet side={false} title={tr('আবার করা কাজ', 'Work done again')} onClose={onClose} foot={<Button look="main" className="grow" busy={busy} disabled={!r.member_id || r.reason.trim().length < 3 || !r.day} onClick={() => work(async () => { await post(`bill-items/${line.id}/redo`, { uuid: key, ...r, reason: r.reason.trim(), move: r.move && !same }); await refresh(); onClose() })}>{tr('লিখে রাখুন', 'Write it down')}</Button>}>
+      <div className="space-y-4">
+        <p>{line.name}, {line.staff.map((s) => s.name).join(', ')}</p>
+        <Field label={tr('কী সমস্যা ছিল', 'What was wrong')}><Input value={r.reason} maxLength={200} onChange={(e) => setR({ ...r, reason: e.target.value })} /></Field>
+        <div className="grid grid-cols-2 gap-3"><Field label={tr('কে আবার করেছেন', 'Who did it again')}><Select value={r.member_id} onChange={(e) => setR({ ...r, member_id: +e.target.value })}>{workers(boot).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select></Field><Field label={tr('কবে', 'When')}><Input type="date" max={today()} value={r.day} onChange={(e) => setR({ ...r, day: e.target.value })} /></Field></div>
+        {!same && <Check checked={r.move} onChange={(move) => setR({ ...r, move })} hint={tr('টিক না থাকলে আগের জনের কমিশন থেকে যাবে।', 'Without the tick the commission stays with the first person.')}>{tr('কমিশন যিনি আবার করেছেন তাঁকে দিন', 'Give the commission to whoever did it again')}</Check>}
+      </div>
+    </Sheet>
   )
 }
 

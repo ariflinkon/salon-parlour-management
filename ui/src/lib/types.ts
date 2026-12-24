@@ -65,6 +65,9 @@ export interface Settings {
   bridal_checks: string[]
   home_kit: string[]
   home_contact: { name: string | null; phone: string | null }
+  commission_on: 'net' | 'gross'
+  clock: 'counter' | 'any' | 'off'
+  manager_pay: boolean
 }
 export interface Terms { cancel: string; change: string; refund: string }
 /** Where the salon goes to: what the way costs and how long it takes. */
@@ -72,7 +75,7 @@ export interface AreaRow { id: number; name: string; charge: number; travel_min:
 export type EventKind = 'trial' | 'mehedi' | 'holud' | 'akd' | 'wedding' | 'reception' | 'other'
 export interface Package { id: number; name: string; note: string | null; is_active: boolean; items: { event: EventKind; service_id: number; for_whom: string | null; price: number }[] }
 export interface Boot {
-  me: { id: number; name: string; role: Role; by_pin: boolean }
+  me: { id: number; name: string; role: Role; by_pin: boolean; /** Whether they settle the wages of others. */ pays: boolean }
   brand: Brand
   salon: { name: string; kind: string; phone: string | null; address: string | null; logo: string | null; demo: boolean }
   running: boolean
@@ -96,7 +99,7 @@ export interface Boot {
   tv_key: string
   package?: { name: string | null; trial: boolean; status: string | null; ends_at: number | null; url: string } | null
 }
-export type ShareEvent = 'confirm' | 'reminder' | 'receipt' | 'due' | 'quote' | 'instalment'
+export type ShareEvent = 'confirm' | 'reminder' | 'receipt' | 'due' | 'quote' | 'instalment' | 'rate'
 export interface Customer {
   id: number
   name: string
@@ -195,7 +198,17 @@ export interface BridalFile extends FileHead {
   bills: { id: number; number: number; status: 'issued' | 'void'; total: number }[]
 }
 export interface Block { id: number; member_id: number | null; place_id: number | null; starts_at: string; ends_at: string; reason: string | null }
-export interface Day { day: string; open: { from: number; to: number } | null; bookings: Booking[]; blocks: Block[] }
+export interface Span { from: number; to: number }
+/** away: who is on leave or absent; duty: shifts that were set for this very day, null for a day off. */
+export interface Day { day: string; open: Span | null; bookings: Booking[]; blocks: Block[]; away?: Record<number, 'leave' | 'absent'>; duty?: Record<number, Span | null> }
+
+export type LeaveKind = 'casual' | 'sick' | 'festival' | 'other'
+export interface LeaveRow { id: number; kind: LeaveKind; is_paid: boolean; status: 'asked' | 'approved' | 'refused'; reason: string | null; from_day: string; to_day: string }
+/** The parts of a pay slip, in poisha. */
+export interface PayParts { salary: number; absent: number; overtime: number; commission: number; target: number; tips: number; board: number; bonus: number; extra: number; cut: number; advance: number; carried: number; net: number }
+export interface PayFacts { days: number; employed: number; worked: number; half: number; absent: number; leave: number; unpaid: number; unmarked: number; undecided: number; overtime_min: number; overtime_rate: number; salary: number; commission_now: number; commission_before: number; sales?: number }
+export interface StaffPay { id: number; kind: 'advance' | 'tips' | 'salary'; method: Method; amount: number; trx: string | null; note: string | null; undoes: number | null; day: string; undone?: boolean }
+export interface PaySlip extends PayParts { id: number; number: number; month: string; facts: PayFacts; made_at: string; due: number; payments: StaffPay[] }
 export interface Token {
   id: number
   uuid: string
@@ -231,13 +244,15 @@ export interface BillHead {
   due: number
   was_offline: boolean
 }
-export interface BillLine { id: number; kind: 'service' | 'product' | 'travel' | 'fee'; name: string; qty: number; unit_price: number; discount: number; total: number; refunded: number; staff: { member_id: number; name: string; share: number }[] }
+export interface BillLine { id: number; kind: 'service' | 'product' | 'travel' | 'fee'; name: string; qty: number; unit_price: number; discount: number; total: number; refunded: number; staff: { member_id: number; name: string; share: number }[]; redos?: { day: string; by: string; reason: string }[] }
 export interface Bill extends BillHead {
   booking_id: number | null
   discount_reason: string | null
   void_reason: string | null
   voided_at: string | null
   made_by: string | null
+  can_rate?: boolean
+  rating?: { at: string; source: 'online' | 'counter'; comment: string | null; stars: Record<number, number> } | null
   items: BillLine[]
   tip_lines: { member_id: number; name: string; amount: number }[]
   payments: { id: number; kind: 'bill' | 'due' | 'tip' | 'refund' | 'void' | 'advance'; method: Method; amount: number; trx: string | null; at: string }[]

@@ -1,6 +1,6 @@
 # সেলুন ও পার্লার (Salon & Parlour)
 
-Cloud software for salons and beauty parlours in Bangladesh: booking board, walk-in tokens, online booking page, bridal files with quotations, home service, bills and day sheet. Sold on geckox.net under a name, logo and colours of its own.
+Cloud software for salons and beauty parlours in Bangladesh: booking board, walk-in tokens, online booking page, bridal files with quotations, home service, bills, day sheet, commission, attendance, wages and ratings. Sold on geckox.net under a name, logo and colours of its own.
 
 - **Server:** Laravel 13, PHP 8.3, MySQL or MariaDB. Runs on shared hosting. The built app is committed, so the server never needs Node.
 - **App:** React and TypeScript in `ui/`, one page that also opens without internet. The phone app of phase 6 will use the same source.
@@ -29,7 +29,7 @@ Commit `public/build` together with a change in `ui/`. GitHub checks that they b
 ## Rules that do not change
 
 1. **One salon never sees another.** Every model of a salon has a global scope. Without a salon in context a query throws; it never returns everything.
-2. **Money is whole poisha.** `ledger`, `payments`, `refunds`, `stock_moves`, `advance_moves` and `audits` only grow: the models and database triggers refuse a change. A bill is voided, never deleted.
+2. **Money is whole poisha.** `ledger`, `payments`, `refunds`, `stock_moves`, `advance_moves`, `commission_rates`, `commission_lines`, pay entries, staff payments and `audits` only grow: the models and database triggers refuse a change. A bill is voided, never deleted.
 3. **Nobody is booked twice.** `busy_slots` has the primary key (kind, target, five minutes). The second device is refused by the database, whatever the app thought.
 4. **An advance is a debt, not income.** It becomes income with the bill.
 5. **Roles are checked on the server.** Staff get no phone number, customer list or total, in no answer of the API.
@@ -64,3 +64,20 @@ Commit `public/build` together with a change in `ui/`. GitHub checks that they b
 | How long is a member of staff taken by a home visit? | For the work and the way there and back. No chair is taken. |
 | When do staff see the address? | From the day before to the day after, with phone numbers masked. In an emergency they call the person the owner has named. |
 | Pictures of a look the bride likes | Encrypted, without an address. Staff see them only when they work on her. |
+| What is commission taken of? | The price after the discount; before it, if the owner chooses so in the settings. A price typed below the list counts as a discount. A change of the setting counts for later bills. |
+| Two rates fit one service | The most exact one: a person before everybody, a service before its category before all. |
+| A rate is changed for days that are over | At most back to the first of last month. The bills since then get lines with the difference; nothing written is changed. |
+| Refund or void after commission was given | A refund lowers it by the same part on the day of the refund, a void takes it back. |
+| A refund or an offline bill comes after the slip was approved | It goes on the next slip. A slip takes all commission, tips and bonuses until the end of its month that no slip has had yet. |
+| Target | On the sales of a month, less discounts and refunds, on top of the commission. Shared work counts by share. |
+| A day of absence | A thirtieth of the salary, half a day the half. A day without any mark is never taken off, only counted and shown. |
+| Overtime | Staying longer is only proposed. It is paid when the owner or manager writes down the minutes. |
+| More was taken off than earned | The slip is zero and the rest is an advance of the next month. |
+| A slip was wrong | It is voided and made again. A payment on it is taken back first, and a later slip is voided first. |
+| Who sees wages? | The owner, and each person their own. A manager only if the owner allows it, and never settles their own. |
+| Where do staff clock in? | On the device at the counter. On their own phone only if the owner opens that. |
+| Leave is approved and there are bookings | They stay, and the list of them is shown so that they are given to somebody else. New ones are refused. |
+| Which hours count for a day? | A shift given for that day, then the person's own week, then the opening hours. |
+| Rating | One for each bill, within 30 days, by a link without prices. It cannot be changed. Staff do not see it. |
+| Work is done again | It is written on the bill with a reason, and the owner decides whether the commission moves to whoever did it again. |
+| "Came back" | Customers with a later bill on another day, by the person who had served them. |

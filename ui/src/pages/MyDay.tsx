@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronLeft, ChevronRight, MapPin, Phone, Play } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, LogIn, LogOut, MapPin, Phone, Play } from 'lucide-react'
 import { useState } from 'react'
 import { get, post } from '../lib/api'
 import { useRefresh } from '../lib/boot'
@@ -17,7 +17,7 @@ interface Work {
   id: number; booking_id: number; service: string; length: Length | '' | null; place: string | null; starts_at: string; ends_at: string; work_min: number; wait_min: number; finish_min: number; status: Status; version: number; note: string | null; customer: string | null
   for_whom: string | null; event: { kind: EventKind; ready_at: string | null; photos: string[] } | null; visit: MyVisit | null
 }
-interface Mine { items: Work[]; jobs: { id: number; text: string; day: string | null }[]; help: { name: string | null; phone: string | null } | null }
+interface Mine { clock?: { may: boolean; in: string | null; out: string | null }; items: Work[]; jobs: { id: number; text: string; day: string | null }[]; help: { name: string | null; phone: string | null } | null }
 
 export default function MyDay() {
   const [day, setDay] = useState(today())
@@ -31,7 +31,13 @@ export default function MyDay() {
       <Bar title={tr('আমার কাজ', 'My work')} />
       <Body>
         <div className="mb-4 flex items-center gap-2"><Button small icon={ChevronLeft} aria-label={tr('আগের দিন', 'Day before')} onClick={() => setDay(addDays(day, -1))} /><p className="grow text-center text-lg font-semibold">{dayLabel(day)}</p><Button small icon={ChevronRight} aria-label={tr('পরের দিন', 'Day after')} onClick={() => setDay(addDays(day, 1))} /></div>
-        <Loaded query={query}>{({ items, jobs, help }) => <>
+        <Loaded query={query}>{({ items, jobs, help, clock: c }) => <>
+          {day === today() && c && (c.may || c.in) && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-l-4 border-accent bg-white px-4 py-3">
+              <p className="font-medium">{c.in ? <>{tr(`এসেছেন ${clock(`${day}T${c.in}`)}`, `Here since ${clock(`${day}T${c.in}`)}`)}{c.out && tr(`, গেছেন ${clock(`${day}T${c.out}`)}`, `, left at ${clock(`${day}T${c.out}`)}`)}</> : tr('আজকের হাজিরা এখনো দেননি।', 'You have not said yet that you are here.')}</p>
+              {c.may && <Button look={c.in ? 'line' : 'main'} icon={c.in ? LogOut : LogIn} busy={busy} onClick={() => work(async () => { await post('my/clock', { kind: c.in ? 'out' : 'in' }); await refresh() })}>{!c.in ? tr('এসেছি', 'I am here') : c.out ? tr('এখন যাচ্ছি', 'Leaving now instead') : tr('যাচ্ছি', 'I am leaving')}</Button>}
+            </div>
+          )}
           {!items.length ? <Empty title={tr('এই দিনে আপনার কোনো কাজ নেই', 'You have no work on this day')} /> : (
             <ol className="divide-y divide-line border-y border-rule bg-white">{items.map((i, n) => {
               // Where to go and the pictures stand once, with the first service of the booking.

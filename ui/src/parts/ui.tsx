@@ -1,4 +1,4 @@
-import { X, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X, type LucideIcon } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
 import { asInput, num, poisha, whole } from '../lib/format'
@@ -72,14 +72,14 @@ export function Select({ className, ...rest }: SelectHTMLAttributes<HTMLSelectEl
   return <select {...useField()} {...rest} className={cx(BOX, 'pr-8', className)} />
 }
 
-interface AmountProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> { value: number | null; onChange: (value: number | null) => void }
-/** Keeps what is typed, tells the amount in poisha, and follows when the amount is changed from outside. */
-export function Money({ value, onChange, className, ...rest }: AmountProps) {
+interface AmountProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> { value: number | null; onChange: (value: number | null) => void; sign?: '৳' | '%' }
+/** Keeps what is typed, tells the amount in poisha (or a percent in hundredths), and follows when the amount is changed from outside. */
+export function Money({ value, onChange, className, sign = '৳', ...rest }: AmountProps) {
   const [text, setText] = useState(() => asInput(value))
   useEffect(() => { setText((now) => (poisha(now) === value ? now : asInput(value))) }, [value])
   return (
     <div className={cx('relative', className)}>
-      <span aria-hidden className="absolute top-1/2 left-3 -translate-y-1/2 text-soft">৳</span>
+      <span aria-hidden className="absolute top-1/2 left-3 -translate-y-1/2 text-soft">{sign}</span>
       <Input inputMode="decimal" autoComplete="off" {...rest} value={text} className="pl-7 text-right" onChange={(e) => { setText(e.target.value); onChange(poisha(e.target.value)) }} onFocus={(e) => e.target.select()} onBlur={() => setText(asInput(value))} />
     </div>
   )
@@ -215,6 +215,19 @@ export function Loaded<T>({ query, children }: { query: { data: T | undefined; e
 export function Part({ title, extra, children }: { title: ReactNode; extra?: ReactNode; children: ReactNode }) {
   return <section className="mb-7"><div className="mb-2 flex min-h-9 items-end justify-between gap-3"><h2 className="text-lg">{title}</h2>{extra}</div>{children}</section>
 }
+const show = (tab: HTMLElement | null) => tab?.scrollIntoView({ block: 'nearest', inline: 'center' })
+/** The parts of one page. The address keeps which one is open. */
+export function Tabs<T extends string>({ value, onChange, tabs, label }: { value: T; onChange: (tab: T) => void; tabs: readonly (readonly [T, ReactNode])[]; label: string }) {
+  return (
+    <nav aria-label={label} className="flex gap-5 overflow-x-auto border-b border-line bg-white px-4 [scrollbar-width:none] desk:px-7">
+      {tabs.map(([key, name]) => <button key={key} type="button" ref={value === key ? show : undefined} aria-current={value === key ? 'page' : undefined} onClick={() => onChange(key)} className={cx('min-h-12 shrink-0 border-b-2', value === key ? 'border-brand font-semibold text-brand' : 'border-transparent text-soft hover:text-ink')}>{name}</button>)}
+    </nav>
+  )
+}
+/** One step back and forth, for a month or a week. */
+export const Stepper = ({ name, onStep, last }: { name: ReactNode; onStep: (by: -1 | 1) => void; last?: boolean }) => (
+  <div className="flex items-center gap-1"><Button small look="quiet" icon={ChevronLeft} aria-label={tr('আগের', 'Previous')} onClick={() => onStep(-1)} /><p className="min-w-36 text-center font-semibold">{name}</p><Button small look="quiet" icon={ChevronRight} aria-label={tr('পরের', 'Next')} disabled={last} onClick={() => onStep(1)} /></div>
+)
 /** Pairs in ruled lines, like a page of an account book. */
 export const Rows = ({ children, className }: { children: ReactNode; className?: string }) => <dl className={cx('divide-y divide-line border-y border-line bg-white', className)}>{children}</dl>
 export const Row = ({ label, children, strong, tone }: { label: ReactNode; children: ReactNode; strong?: boolean; tone?: 'bad' | 'ok' }) => (
