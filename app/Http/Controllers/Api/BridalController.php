@@ -148,8 +148,9 @@ class BridalController extends Controller
         if ($file->photos()->count() >= 20) {
             throw new Refused('ENOUGH', 'একটি ফাইলে সর্বোচ্চ ২০টি ছবি রাখা যায়।', 'A file holds at most 20 pictures.');
         }
+        Photo::checkRoom();
         $photo = new Photo(['uuid' => (string) Str::uuid(), 'customer_id' => $file->customer_id, 'bridal_file_id' => $file->id, 'kind' => 'idea', 'note' => $data['note'] ?? null, 'created_by' => Tenant::member()->id]);
-        Picture::lock($request->file('file')->get(), PhotoController::path($photo));
+        $photo->bytes = Picture::lock($request->file('file')->get(), PhotoController::path($photo));
         $photo->save();
 
         return $this->one(Bridal::load($file), 201);

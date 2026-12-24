@@ -6,11 +6,11 @@ import { get, post, put, uuid } from '../lib/api'
 import { isBoss, useBoot, useRefresh } from '../lib/boot'
 import { cleanPhone, clock, date, dayLabel, num, phone, taka } from '../lib/format'
 import { tr } from '../lib/i18n'
-import type { BillHead, Booking, Customer, Gender, Method } from '../lib/types'
+import type { BillHead, Booking, Customer, FileStatus, Gender, Method } from '../lib/types'
 import { METHODS, methodWord } from '../lib/words'
 import { BookingSheet } from '../parts/BookingSheet'
 import { Bar, Body } from '../parts/Shell'
-import { Area, Button, Check, Choice, Empty, Field, Input, Loaded, Money, Part, Select, Sheet, StatusTag, Tag, useToast, useWork } from '../parts/ui'
+import { Area, Button, Check, Choice, Empty, Field, FileTag, Input, Loaded, Money, Part, Select, Sheet, StatusTag, Tag, useToast, useWork } from '../parts/ui'
 import { BillRows } from './Bills'
 
 export function Customers() {
@@ -60,7 +60,7 @@ function Edit({ old, onClose, onSaved }: { old?: Customer; onClose: () => void; 
   )
 }
 
-type Whole = Customer & { advance: number; due: number; spent: number; no_shows: number; visits: number; bookings: Booking[]; bills: BillHead[] }
+type Whole = Customer & { advance: number; due: number; spent: number; no_shows: number; visits: number; bookings: Booking[]; bills: BillHead[]; files: { id: number; number: number; status: FileStatus }[] }
 
 export function CustomerPage() {
   const { id } = useParams()
@@ -86,6 +86,7 @@ export function CustomerPage() {
               {[[tr('এসেছেন', 'Visits'), num(c.visits)], [tr('আসেননি', 'No-shows'), num(c.no_shows)], [tr('মোট খরচ', 'Spent'), taka(c.spent)], [tr('অগ্রিম জমা', 'In advance'), taka(c.advance)], [tr('বকেয়া', 'Due'), taka(c.due)]].map(([a, b], n) => <div key={a}><dt className="text-sm text-soft">{a}</dt><dd className={n === 4 && c.due > 0 ? 'text-lg font-bold text-bad' : 'text-lg font-bold'}>{b}</dd></div>)}
             </dl>
             {c.advance > 0 && isBoss(boot) && <Button className="mb-7" onClick={() => setBack(true)}>{tr('অগ্রিম ফেরত দিন', 'Give the advance back')}</Button>}
+            {c.files.length > 0 && <Part title={tr('ব্রাইডাল ফাইল', 'Bridal files')}><ul className="divide-y divide-line border-y border-line bg-white">{c.files.map((f) => <li key={f.id}><Link to={`/bridal/${f.id}`} className="flex min-h-12 items-center justify-between gap-3 px-4 hover:bg-wash"><span className="font-medium">{tr(`ফাইল নং ${num(f.number)}`, `File no. ${f.number}`)}</span><FileTag status={f.status} /></Link></li>)}</ul></Part>}
             <div className="grid gap-x-9 desk:grid-cols-2">
               <Part title={tr('বুকিং', 'Bookings')}>{c.bookings.length ? <ul className="divide-y divide-line border-y border-line bg-white">{c.bookings.map((b) => <li key={b.id}><button type="button" onClick={() => setOpen(b.id)} className="flex min-h-13 w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-wash"><span className="leading-snug"><span className="block font-medium">{dayLabel(b.day)}, {clock(b.starts_at)}</span><span className="block text-sm text-soft">{b.items.map((i) => i.name).join(', ')}</span></span><StatusTag status={b.status} /></button></li>)}</ul> : <Empty title={tr('কোনো বুকিং নেই', 'No bookings')} />}</Part>
               <Part title={tr('বিল', 'Bills')}>{c.bills.length ? <BillRows bills={c.bills} /> : <Empty title={tr('কোনো বিল নেই', 'No bills')} />}</Part>

@@ -35,4 +35,6 @@ Every call between the servers is signed with HMAC-SHA256 over direction, path, 
 | Entitlement | Used for |
 |---|---|
 | `max_staff` | active people of the salon |
-| `max_branches`, `storage_gb`, `bridal` | reserved for the parts that are not built yet |
+| `bridal` | bridal files and home service. Without it old files can still be read, paid and billed |
+| `storage_gb` | the room for pictures |
+| `max_branches` | reserved for the part that is not built yet |

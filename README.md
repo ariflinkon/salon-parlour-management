@@ -1,6 +1,6 @@
 # সেলুন ও পার্লার (Salon & Parlour)
 
-Cloud software for salons and beauty parlours in Bangladesh: booking board, walk-in tokens, online booking page, bills and day sheet. Sold on geckox.net under a name, logo and colours of its own.
+Cloud software for salons and beauty parlours in Bangladesh: booking board, walk-in tokens, online booking page, bridal files with quotations, home service, bills and day sheet. Sold on geckox.net under a name, logo and colours of its own.
 
 - **Server:** Laravel 13, PHP 8.3, MySQL or MariaDB. Runs on shared hosting. The built app is committed, so the server never needs Node.
 - **App:** React and TypeScript in `ui/`, one page that also opens without internet. The phone app of phase 6 will use the same source.
@@ -54,3 +54,13 @@ Commit `public/build` together with a change in `ui/`. GitHub checks that they b
 | A phone number typed into a note | Is masked for staff. |
 | Package has ended | Everything can be read and printed; writing is refused until it is renewed. |
 | A host that does not allow triggers | The app still refuses every change to a ledger. `salon:check` says that the second lock is missing. |
+| How is a bridal file billed? | One bill for each event, on its day. Until then the money is a debt of the salon and belongs to the file, apart from other advances of the customer. |
+| May a file be booked or paid before the customer agrees? | No. She agrees on the page of the quotation, or the counter reads the terms out and writes it down. The whole agreement is kept with the time. |
+| What needs a new consent? | Another price, date, service, instalment or term. Another hour on the same day or another person of the team does not. |
+| Half of a file is free, half is not | Nothing is booked, and the message names the event that does not fit. |
+| Which events count for the limit of brides a day? | Holud, akd, wedding and reception. A trial or mehedi does not take the whole team. |
+| Discount of a file | Shared over its events by price, in whole taka. Travel is never discounted and is nobody's share. |
+| A file is cancelled | The owner or manager decides by the terms what is kept, which makes a bill, and what is returned. The rest stays as an ordinary advance. |
+| How long is a member of staff taken by a home visit? | For the work and the way there and back. No chair is taken. |
+| When do staff see the address? | From the day before to the day after, with phone numbers masked. In an emergency they call the person the owner has named. |
+| Pictures of a look the bride likes | Encrypted, without an address. Staff see them only when they work on her. |

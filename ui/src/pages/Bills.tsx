@@ -73,6 +73,7 @@ export function BillView() {
                 <span className="text-sm text-soft">{date(b.issued_at.slice(0, 10), true)}, {clock(b.issued_at)}{b.made_by && ` · ${b.made_by}`}</span>
               </div>
               {b.customer && <p className="mb-3 text-lg font-semibold"><Link to={`/customers/${b.customer.id}`} className="hover:text-brand">{b.customer.name}</Link> <span className="text-base font-normal text-soft">{phone(b.customer.phone)}</span></p>}
+              {b.bridal_file_id && <p className="mb-3"><Link to={`/bridal/${b.bridal_file_id}`} className="font-medium text-brand underline underline-offset-2">{tr('ব্রাইডাল ফাইল দেখুন', 'See the bridal file')}</Link></p>}
               {b.void_reason && <p className="mb-3 text-bad">{tr('বাতিলের কারণ', 'Reason of the void')}: {b.void_reason}</p>}
               <div className="mb-6 flex flex-wrap gap-2">
                 {b.status === 'issued' && b.due > 0 && <Button look="main" icon={Banknote} onClick={() => setAsk('pay')}>{tr('বকেয়া নিন', 'Take the due')}</Button>}

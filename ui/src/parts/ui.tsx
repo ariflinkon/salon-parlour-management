@@ -4,8 +4,8 @@ import { createPortal } from 'react-dom'
 import { asInput, num, poisha, whole } from '../lib/format'
 import { tr } from '../lib/i18n'
 import { problem } from '../lib/api'
-import type { Status } from '../lib/types'
-import { statusWord } from '../lib/words'
+import type { FileStatus, Status } from '../lib/types'
+import { fileWord, statusWord } from '../lib/words'
 
 export const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ')
 
@@ -196,6 +196,7 @@ const TONES: Record<Tone, string> = { ok: 'bg-ok-wash text-ok', run: 'bg-run-was
 export const Tag = ({ tone, children }: { tone: Tone; children: ReactNode }) => (
   <span className={cx('inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-semibold whitespace-nowrap before:size-1.5 before:shrink-0 before:bg-current', TONES[tone])}>{children}</span>
 )
+export const FileTag = ({ status }: { status: FileStatus }) => <Tag tone={({ quote: 'wait', booked: 'ok', done: 'plain', cancelled: 'bad' } as const)[status]}>{fileWord(status)}</Tag>
 export const StatusTag = ({ status }: { status: Status }) => <Tag tone={toneOf[status]}>{statusWord(status)}</Tag>
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {

@@ -146,6 +146,7 @@ return new class extends Migration
             $t->string('consent', 8)->nullable();                   // record or promo; not needed for an idea
             $t->dateTime('consent_at')->nullable();
             $t->string('note', 200)->nullable();
+            $t->unsignedInteger('bytes');
             $t->foreignId('created_by')->constrained('members');
             $t->timestamps();
         });

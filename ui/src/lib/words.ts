@@ -1,5 +1,5 @@
 import { tr } from './i18n'
-import type { Length, Level, Method, Role, Status } from './types'
+import type { EventKind, FileStatus, Length, Level, Method, Role, Status } from './types'
 
 export const LENGTHS: Length[] = ['short', 'medium', 'long', 'extra']
 export const LEVELS: Level[] = ['junior', 'senior', 'expert']
@@ -8,6 +8,11 @@ export const METHODS: Exclude<Method, 'advance'>[] = ['cash', 'bkash', 'nagad', 
 export const statusWord = (s: Status) => ({
   requested: tr('অনুরোধ', 'Request'), confirmed: tr('নিশ্চিত', 'Confirmed'), serving: tr('চলছে', 'In progress'), done: tr('শেষ', 'Done'), cancelled: tr('বাতিল', 'Cancelled'), no_show: tr('আসেননি', 'No-show'),
 })[s]
+export const EVENTS: EventKind[] = ['trial', 'mehedi', 'holud', 'akd', 'wedding', 'reception', 'other']
+/** The days that count for the limit of brides a day, as on the server. */
+export const BIG: EventKind[] = ['holud', 'akd', 'wedding', 'reception']
+export const eventWord = (e: EventKind) => ({ trial: tr('ট্রায়াল', 'Trial'), mehedi: tr('মেহেদি', 'Mehedi'), holud: tr('হলুদ', 'Holud'), akd: tr('আকদ', 'Akd'), wedding: tr('বিয়ে', 'Wedding'), reception: tr('বউভাত', 'Reception'), other: tr('অন্য অনুষ্ঠান', 'Other event') })[e]
+export const fileWord = (s: FileStatus) => ({ quote: tr('কোটেশন', 'Quotation'), booked: tr('বুক করা', 'Booked'), done: tr('শেষ', 'Done'), cancelled: tr('বাতিল', 'Cancelled') })[s]
 export const lengthWord = (l: Length) => ({ short: tr('ছোট চুল', 'Short hair'), medium: tr('মাঝারি চুল', 'Medium hair'), long: tr('লম্বা চুল', 'Long hair'), extra: tr('অতিরিক্ত লম্বা', 'Extra long') })[l]
 export const levelWord = (l: Level) => ({ junior: tr('জুনিয়র', 'Junior'), senior: tr('সিনিয়র', 'Senior'), expert: tr('এক্সপার্ট', 'Expert') })[l]
 export const roleWord = (r: Role) => ({ owner: tr('মালিক', 'Owner'), manager: tr('ম্যানেজার', 'Manager'), reception: tr('রিসেপশন', 'Reception'), staff: tr('স্টাফ', 'Staff') })[r]

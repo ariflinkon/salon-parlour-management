@@ -11,8 +11,8 @@ import { LangButton } from '../pages/Door'
 import { BrandContext, useBrand, useBrandColours } from '../parts/brand'
 import { Area, Button, Choice, cx, Empty, Field, Input, Loaded, Money, Tag, useToast, useWork } from '../parts/ui'
 
-interface Salon { name: string; phone: string | null; address: string | null; logo: string | null; note?: string | null }
-interface Wallets { bkash: string | null; nagad: string | null; qr: string | null }
+export interface Salon { name: string; phone: string | null; address: string | null; logo: string | null; note?: string | null }
+export interface Wallets { bkash: string | null; nagad: string | null; qr: string | null }
 interface Page {
   brand: Brand; salon: Salon; takes: boolean; days: number; deposit: number; wallets: Wallets; hours: Hours; closed_dates: string[]; ticket: string; genders: boolean
   categories: { id: number; name: string; name_en: string | null }[]
@@ -21,7 +21,7 @@ interface Page {
 }
 
 /** The page of a salon is the salon's: its logo and name are large, the product stands small at the foot. */
-function Frame({ salon, brand, children }: { salon: Salon; brand: Brand; children: ReactNode }) {
+export function Frame({ salon, brand, children }: { salon: Salon; brand: Brand; children: ReactNode }) {
   useBrandColours(brand)
   return (
     <BrandContext value={brand}>

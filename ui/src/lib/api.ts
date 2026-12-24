@@ -78,3 +78,10 @@ export const del = (path: string) => api('DELETE', path)
 
 export const problem = (e: unknown) => (e instanceof ApiError ? e.text : tr('কাজটি হয়নি। আবার চেষ্টা করুন।', 'That did not work. Try again.'))
 export const uuid = () => crypto.randomUUID()
+
+/** A picture that only somebody signed in may see. */
+export async function picture(path: string): Promise<Blob> {
+  const answer = await fetch(`${BASE}/api/${path}`, { credentials: 'same-origin', headers: { 'X-Salon': '1' }, signal: AbortSignal.timeout(60_000) })
+  if (!answer.ok) throw new ApiError(answer.status, 'PICTURE', 'ছবিটি দেখা যাচ্ছে না।', 'The picture cannot be shown.')
+  return answer.blob()
+}

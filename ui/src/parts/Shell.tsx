@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Armchair, BellRing, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Inbox, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, UserRoundPlus, UsersRound, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
+import { Armchair, BellRing, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Gem, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, UserRoundPlus, UsersRound, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { get, post } from '../lib/api'
@@ -26,6 +26,7 @@ function pages(boot: Boot, requests: number): Page[][] {
       { to: '/requests', icon: Inbox, name: tr('অনলাইন অনুরোধ', 'Online requests'), badge: requests },
       { to: '/reminders', icon: BellRing, name: tr('আজ মনে করিয়ে দিন', 'Remind today') },
       { to: '/waitlist', icon: Clock3, name: tr('অপেক্ষমাণ তালিকা', 'Waitlist') },
+      ...(boot.bridal || boot.bridal_files ? [{ to: '/bridal', icon: Gem, name: tr('ব্রাইডাল', 'Bridal') }, { to: '/visits', icon: House, name: tr('হোম সার্ভিস', 'Home service') }] : []),
     ],
     [
       { to: '/bills', icon: ReceiptText, name: tr('বিল ও বকেয়া', 'Bills and dues') },
@@ -37,14 +38,16 @@ function pages(boot: Boot, requests: number): Page[][] {
       { to: '/people', icon: IdCard, name: tr('কর্মচারী', 'Staff') },
       { to: '/places', icon: Armchair, name: tr('চেয়ার ও রুম', 'Chairs and rooms') },
       { to: '/products', icon: Package, name: tr('পণ্য', 'Products') },
+      ...(boot.bridal ? [{ to: '/bridal-setup', icon: ListChecks, name: tr('ব্রাইডাল ও হোম সেটআপ', 'Bridal and home setup') }] : []),
       ...(isOwner(boot) ? [{ to: '/settings', icon: Settings, name: tr('সেটিংস', 'Settings') }] : []),
     ] : [],
   ]
 }
-export const quickActions = () => [
+export const quickActions = (boot: Boot) => [
   { to: '/bookings/new', icon: CalendarPlus, name: tr('নতুন বুকিং', 'New booking') },
   { to: '/queue?new=1', icon: UserRoundPlus, name: tr('ওয়াক-ইন', 'Walk-in') },
   { to: '/bills/new', icon: ReceiptText, name: tr('বিল করুন', 'Make a bill') },
+  ...(boot.bridal ? [{ to: '/bridal/new', icon: Gem, name: tr('ব্রাইডাল বুকিং', 'Bridal booking') }] : []),
   { to: '/day', icon: WalletCards, name: tr('দিনের হিসাব', 'Day sheet') },
 ]
 
@@ -141,7 +144,7 @@ export function Shell({ children }: { children: ReactNode }) {
       {quick && (
         <Sheet title={tr('কুইক অ্যাকশন', 'Quick actions')} onClose={() => setQuick(false)}>
           <div className="divide-y divide-line border-y border-line bg-white">
-            {quickActions().map((a) => <button key={a.to} type="button" onClick={() => { setQuick(false); navigate(a.to) }} className="flex min-h-14 w-full items-center gap-4 px-4 text-left font-semibold"><a.icon size={22} className="text-accent" aria-hidden />{a.name}</button>)}
+            {quickActions(boot).map((a) => <button key={a.to} type="button" onClick={() => { setQuick(false); navigate(a.to) }} className="flex min-h-14 w-full items-center gap-4 px-4 text-left font-semibold"><a.icon size={22} className="text-accent" aria-hidden />{a.name}</button>)}
           </div>
         </Sheet>
       )}
@@ -178,7 +181,7 @@ export function Bar({ title, children, back }: { title: ReactNode; children?: Re
       {children}
       {isDesk(boot) && (
         <div className="hidden items-center gap-2 border-l border-rule pl-3 xl:flex">
-          {quickActions().map((a, n) => <Button key={a.to} small look={n === 0 ? 'main' : 'line'} icon={a.icon} onClick={() => navigate(a.to)}>{a.name}</Button>)}
+          {quickActions(boot).map((a, n) => <Button key={a.to} small look={n === 0 ? 'main' : 'line'} icon={a.icon} onClick={() => navigate(a.to)}>{a.name}</Button>)}
         </div>
       )}
       {isDesk(boot) && <QuickMenu />}
@@ -186,13 +189,14 @@ export function Bar({ title, children, back }: { title: ReactNode; children?: Re
   )
 }
 function QuickMenu() {
+  const boot = useBoot()
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
   return (
     <div className="relative hidden desk:block xl:hidden" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
       <Button small look="main" icon={Plus} aria-expanded={open} onClick={() => setOpen(!open)}>{tr('কুইক অ্যাকশন', 'Quick actions')}</Button>
       {open && <div className="absolute top-full right-0 z-40 mt-1 w-56 divide-y divide-line rounded border border-rule bg-white">
-        {quickActions().map((a) => <button key={a.to} type="button" onClick={() => { setOpen(false); navigate(a.to) }} className="flex min-h-11 w-full items-center gap-3 px-3 text-left font-medium hover:bg-wash hover:text-brand"><a.icon size={18} className="text-accent" aria-hidden />{a.name}</button>)}
+        {quickActions(boot).map((a) => <button key={a.to} type="button" onClick={() => { setOpen(false); navigate(a.to) }} className="flex min-h-11 w-full items-center gap-3 px-3 text-left font-medium hover:bg-wash hover:text-brand"><a.icon size={18} className="text-accent" aria-hidden />{a.name}</button>)}
       </div>}
     </div>
   )

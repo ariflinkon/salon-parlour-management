@@ -41,7 +41,7 @@ class BridalTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->salon = $this->salon(more: ['access' => ['plan' => 'pro', 'status' => 'active', 'ends_at' => now()->addYear()->timestamp, 'entitlements' => ['max_staff' => 10, 'bridal' => true]]]);
+        $this->salon = $this->salon(more: ['access' => ['plan' => 'pro', 'status' => 'active', 'ends_at' => now()->addYear()->timestamp, 'entitlements' => ['max_staff' => 10, 'bridal' => true, 'storage_gb' => 1]]]);
         [$this->owner, $this->artist, $this->makeup] = [$this->member($this->salon, 'owner'), $this->member($this->salon), $this->service($this->salon, ['name' => 'Bridal', 'price' => 1500000, 'work_min' => 120])];
     }
 
@@ -271,6 +271,10 @@ class BridalTest extends TestCase
         $this->by($key, 'DELETE', "photos/$photo")->assertStatus(403);
         $this->by($this->owner, 'DELETE', "photos/$photo")->assertOk();
         $this->assertSame([], Storage::disk('local')->allFiles('photos'));
+
+        // The package has room for one gigabyte.
+        Tenant::for($this->salon, fn () => Photo::create(['uuid' => (string) Str::uuid(), 'customer_id' => $file['customer']['id'], 'kind' => 'idea', 'bytes' => 1024 ** 3, 'created_by' => $this->owner->id]));
+        $this->withHeaders(['X-Salon' => '1'])->by($this->owner, 'POST', "bridal/{$file['id']}/photos", ['file' => UploadedFile::fake()->image('look.jpg', 400, 300)])->assertStatus(403)->assertJsonPath('error.code', 'STORAGE_FULL');
         $this->assertSame(0, Photo::withoutGlobalScopes()->count());
     }
 

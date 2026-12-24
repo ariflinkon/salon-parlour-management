@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Armchair, ChevronLeft, ChevronRight, CloudOff, Coffee, UsersRound } from 'lucide-react'
+import { Armchair, ChevronLeft, ChevronRight, CloudOff, Coffee, Gem, House, UsersRound } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as Press } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { del, get, post } from '../lib/api'
@@ -65,6 +65,8 @@ const Legend = () => (
   <ul className="hidden gap-3 text-xs text-soft 2xl:flex">
     {(['confirmed', 'serving', 'requested', 'done'] as const).map((s) => <li key={s} className="flex items-center gap-1.5"><span className={cx('h-3.5 w-1', { ok: 'bg-ok', run: 'bg-run', wait: 'bg-wait', plain: 'bg-[#a3949a]', bad: '' }[toneOf[s]])} />{statusWord(s)}</li>)}
     <li className="flex items-center gap-1.5"><span className="hatch size-3.5 border border-rule text-ink" />{tr('রং বসার সময়', 'Setting time')}</li>
+    <li className="flex items-center gap-1"><Gem size={14} aria-hidden />{tr('ব্রাইডাল', 'Bridal')}</li>
+    <li className="flex items-center gap-1"><House size={14} aria-hidden />{tr('হোম', 'Home')}</li>
   </ul>
 )
 
@@ -239,15 +241,17 @@ function Card({ item, booking, top, whole, inside, faded, onPress, onOpen, under
   const height = total(item) * PX
   const split = !whole && item.wait_min > 0
   const first = split ? item.work_min * PX : height
+  const mark = 'mr-0.5 -mt-0.5 inline size-3.5'
+  const marks = <>{booking.event && <Gem aria-hidden className={mark} />}{booking.visit && <House aria-hidden className={mark} />}</>
   const text = (
     <>
-      <span className={cx('narrow block truncate font-semibold text-ink', first < 20 ? '-mt-0.5 text-[0.7rem] leading-none' : 'text-sm leading-tight')}>{first >= 40 ? booking.customer?.name ?? tr('নাম নেই', 'No name') : `${shortClock(item.starts_at)} ${booking.customer?.name ?? ''}`}</span>
+      <span className={cx('narrow block truncate font-semibold text-ink', first < 20 ? '-mt-0.5 text-[0.7rem] leading-none' : 'text-sm leading-tight')}>{marks}{first >= 40 ? booking.customer?.name ?? tr('নাম নেই', 'No name') : `${shortClock(item.starts_at)} ${booking.customer?.name ?? ''}`}</span>
       {first >= 40 && <span className="narrow block truncate text-xs leading-tight text-ink/80">{itemName(boot, item)}</span>}
       {first >= 62 && <span className="narrow block truncate text-xs leading-tight">{shortClock(item.starts_at)} · {statusWord(booking.status)}</span>}
       {first >= 82 && under && <span className="narrow block truncate text-xs leading-tight text-soft">{under}</span>}
     </>
   )
-  const label = `${booking.customer?.name ?? ''}, ${itemName(boot, item)}, ${clock(item.starts_at)}, ${statusWord(booking.status)}`
+  const label = `${booking.customer?.name ?? ''}, ${itemName(boot, item)}, ${clock(item.starts_at)}, ${statusWord(booking.status)}${booking.event ? tr(', ব্রাইডাল', ', bridal') : ''}${booking.visit ? tr(', হোম সার্ভিস', ', home service') : ''}`
   const part = cx('absolute inset-x-0 border-l-4 text-left', LOOK[tone], booking.status === 'requested' && 'border border-l-4 border-dashed')
   return (
     <div className={cx('pointer-events-none absolute right-0.5', inside ? 'left-[24%] z-[3]' : 'left-0.5 z-[2]', faded && 'opacity-35')} style={{ top, height }}>

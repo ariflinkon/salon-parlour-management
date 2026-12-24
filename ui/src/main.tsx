@@ -29,6 +29,12 @@ const Services = lazy(() => import('./pages/Setup').then((m) => ({ default: m.Se
 const People = lazy(() => import('./pages/Setup').then((m) => ({ default: m.People })))
 const Places = lazy(() => import('./pages/Setup').then((m) => ({ default: m.Places })))
 const Products = lazy(() => import('./pages/Setup').then((m) => ({ default: m.Products })))
+const QuotePage = lazy(() => import('./public/QuotePage'))
+const BridalList = lazy(() => import('./pages/Bridal').then((m) => ({ default: m.BridalList })))
+const BridalView = lazy(() => import('./pages/Bridal').then((m) => ({ default: m.BridalView })))
+const BridalForm = lazy(() => import('./pages/BridalForm'))
+const BridalSetup = lazy(() => import('./pages/BridalSetup'))
+const Visits = lazy(() => import('./pages/Visits'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 
 // "always": without internet a question is asked too, and answered from what was kept.
@@ -69,6 +75,8 @@ function Inside({ boot }: { boot: Boot }) {
                   <Route path="day" element={<DayPage />} />
                   <Route path="customers" element={<Customers />} />
                   <Route path="customers/:id" element={<CustomerPage />} />
+                  {(boot.bridal || boot.bridal_files) && <><Route path="bridal" element={<BridalList />} /><Route path="bridal/new" element={<BridalForm />} /><Route path="bridal/:id" element={<BridalView />} /><Route path="bridal/:id/edit" element={<BridalForm />} /><Route path="visits" element={<Visits />} /></>}
+                  {isBoss(boot) && boot.bridal && <Route path="bridal-setup" element={<BridalSetup />} />}
                   {isBoss(boot) && <><Route path="services" element={<Services />} /><Route path="people" element={<People />} /><Route path="places" element={<Places />} /><Route path="products" element={<Products />} /></>}
                   {isOwner(boot) && <Route path="settings" element={<SettingsPage />} />}
                   <Route path="*" element={<Navigate to="/" replace />} />
@@ -97,6 +105,7 @@ function App() {
         <Routes>
           <Route path="b/:slug" element={<BookPage />} />
           <Route path="b/:slug/:code" element={<AskPage />} />
+          <Route path="q/:code" element={<QuotePage />} />
           <Route path="tv/:key" element={<Tv />} />
           <Route path="join/:code" element={<Join />} />
           <Route path="*" element={<Salon />} />

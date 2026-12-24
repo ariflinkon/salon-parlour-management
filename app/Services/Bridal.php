@@ -184,7 +184,9 @@ class Bridal
         if ($left > array_sum($open) || ($left < 0 && $open !== [])) {
             throw new Refused('DISCOUNT', 'ছাড় সার্ভিসের দামের চেয়ে বেশি, অথবা আগের বিলে দেওয়া ছাড়ের চেয়ে কম।', 'The discount is more than the services cost, or less than what earlier bills already gave.');
         }
-        foreach (Split::by(max(0, $left), $open) as $id => $part) {
+        // The share of each event is in whole taka when the prices are, so no quotation shows paisa.
+        $unit = array_filter([max(0, $left), ...$open], fn (int $n): bool => $n % 100 !== 0) === [] ? 100 : 1;
+        foreach (array_map(fn (int $n): int => $n * $unit, Split::by(intdiv(max(0, $left), $unit), array_map(fn (int $n): int => intdiv($n, $unit), $open))) as $id => $part) {
             $sums[$id] += ['discount' => $part, 'total' => $open[$id] - $part + $sums[$id]['charge']];
         }
 

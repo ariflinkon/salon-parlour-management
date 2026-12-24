@@ -58,7 +58,19 @@ export interface Settings {
   deposit: number
   wallets: { bkash: string | null; nagad: string | null; qr: string | null }
   step: number
+  bridal_per_day: number | null
+  bridal_advance: number
+  quote_days: number
+  bridal_terms: Terms
+  bridal_checks: string[]
+  home_kit: string[]
+  home_contact: { name: string | null; phone: string | null }
 }
+export interface Terms { cancel: string; change: string; refund: string }
+/** Where the salon goes to: what the way costs and how long it takes. */
+export interface AreaRow { id: number; name: string; charge: number; travel_min: number; is_active: boolean }
+export type EventKind = 'trial' | 'mehedi' | 'holud' | 'akd' | 'wedding' | 'reception' | 'other'
+export interface Package { id: number; name: string; note: string | null; is_active: boolean; items: { event: EventKind; service_id: number; for_whom: string | null; price: number }[] }
 export interface Boot {
   me: { id: number; name: string; role: Role; by_pin: boolean }
   brand: Brand
@@ -75,11 +87,16 @@ export interface Boot {
   services: Service[]
   places: Place[]
   products: Product[]
+  /** Whether the package has bridal and home service, and whether there are files from before. */
+  bridal: boolean
+  bridal_files: boolean
+  areas: AreaRow[]
+  packages: Package[]
   auto?: ('sms' | 'whatsapp')[]
   tv_key: string
   package?: { name: string | null; trial: boolean; status: string | null; ends_at: number | null; url: string } | null
 }
-export type ShareEvent = 'confirm' | 'reminder' | 'receipt' | 'due'
+export type ShareEvent = 'confirm' | 'reminder' | 'receipt' | 'due' | 'quote' | 'instalment'
 export interface Customer {
   id: number
   name: string
@@ -108,7 +125,7 @@ export interface Booking {
   id: number
   uuid: string
   code: string
-  source: 'counter' | 'online' | 'walkin'
+  source: 'counter' | 'online' | 'walkin' | 'bridal'
   status: Status
   day: string
   starts_at: string
@@ -122,9 +139,60 @@ export interface Booking {
   customer: Customer | null
   items: BookingItem[]
   deposits: Deposit[]
+  visit: Visit | null
+  event: { file_id: number; kind: EventKind } | null
+  /** What a bride agreed to pay for this event. */
+  agreed?: { gross: number; discount: number; charge: number; total: number } | null
   bill_id?: number | null
   advance?: number
   no_shows?: number
+}
+export interface Visit { id: number; area_id: number | null; area: string | null; address: string; contact: string | null; travel_min: number; charge: number; kit: { text: string; done: boolean }[]; checks: { member_id: number; kind: 'arrived' | 'back'; at: string }[] }
+
+export type FileStatus = 'quote' | 'booked' | 'done' | 'cancelled'
+export interface FileHead {
+  id: number
+  number: number
+  code: string
+  status: FileStatus
+  customer: Customer
+  accepted: { name: string; how: 'online' | 'counter'; at: string; current: boolean } | null
+  money: { total: number; held: number; paid: number; remaining: number; over: number }
+  valid_until: string | null
+  events: { id: number; kind: EventKind; starts_at: string; at_home: boolean }[]
+}
+export interface EventItem { id: number; service_id: number; name: string; for_whom: string | null; price: number; minutes: number; member_id: number | null; starts_at: string | null; ends_at: string | null; fixed: boolean }
+export interface EventDay {
+  id: number
+  kind: EventKind
+  starts_at: string
+  ready_at: string | null
+  at_home: boolean
+  area_id: number | null
+  address: string | null
+  charge: number
+  note: string | null
+  booking_id: number | null
+  booking_status: Status | null
+  closed: boolean
+  visit: Visit | null
+  sum: { gross: number; discount: number; charge: number; total: number; due: number; bill_id: number | null }
+  items: EventItem[]
+}
+export interface BridalFile extends FileHead {
+  version: number
+  package_id: number | null
+  discount: number
+  terms: Terms
+  note: string | null
+  cancel_reason: string | null
+  created_at: string
+  days: EventDay[]
+  dues: { day: string; amount: number }[]
+  checks: { id: number; text: string; member_id: number | null; done_at: string | null }[]
+  photos: { uuid: string; note: string | null }[]
+  payments: { id: number; kind: string; method: Method; amount: number; trx: string | null; day: string }[]
+  bills: { id: number; number: number; status: 'issued' | 'void'; total: number }[]
 }
 export interface Block { id: number; member_id: number | null; place_id: number | null; starts_at: string; ends_at: string; reason: string | null }
 export interface Day { day: string; open: { from: number; to: number } | null; bookings: Booking[]; blocks: Block[] }
@@ -149,6 +217,7 @@ export interface Token {
 export interface BillHead {
   id: number
   uuid: string
+  bridal_file_id?: number | null
   number: number
   status: 'issued' | 'void'
   issued_at: string
@@ -162,7 +231,7 @@ export interface BillHead {
   due: number
   was_offline: boolean
 }
-export interface BillLine { id: number; kind: 'service' | 'product'; name: string; qty: number; unit_price: number; discount: number; total: number; refunded: number; staff: { member_id: number; name: string; share: number }[] }
+export interface BillLine { id: number; kind: 'service' | 'product' | 'travel' | 'fee'; name: string; qty: number; unit_price: number; discount: number; total: number; refunded: number; staff: { member_id: number; name: string; share: number }[] }
 export interface Bill extends BillHead {
   booking_id: number | null
   discount_reason: string | null

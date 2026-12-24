@@ -13,7 +13,7 @@ interface Sheet {
   day: string
   methods: { method: Method; in: number; out: number; net: number }[]
   received: number; advances: number; dues: number; tips: number; returned: number
-  income: { service: number; product: number; discount: number; refund: number; net: number }
+  income: { service: number; product: number; other: number; discount: number; refund: number; net: number }
   new_due: number; advance_change: number; bills: number; voids: number; bookings: Partial<Record<Status, number>>; tokens: number
   people?: { member_id: number; name: string; count: number; amount: number }[]
 }
@@ -40,7 +40,7 @@ export default function DayPage() {
                 <Part title={tr('টাকার মধ্যে আছে', 'Part of this money')}><Rows><Row label={tr('অগ্রিম', 'Advances')}>{taka(s.advances)}</Row><Row label={tr('পুরনো বকেয়া আদায়', 'Dues collected')}>{taka(s.dues)}</Row><Row label={tr('টিপস (কর্মচারীর)', 'Tips (of the staff)')}>{taka(s.tips)}</Row><Row label={tr('ফেরত দেওয়া', 'Paid back')}>{taka(s.returned)}</Row></Rows></Part>
               </div>
               <div>
-                <Part title={tr('আয়ের হিসাব', 'Income')}><Rows><Row label={tr('সার্ভিস', 'Services')}>{taka(s.income.service)}</Row><Row label={tr('পণ্য', 'Products')}>{taka(s.income.product)}</Row><Row label={tr('ছাড়', 'Discounts')}>{taka(-s.income.discount)}</Row><Row label={tr('ফেরত', 'Refunds')}>{taka(-s.income.refund)}</Row><Row strong label={tr('আয়', 'Income')}>{taka(s.income.net)}</Row></Rows></Part>
+                <Part title={tr('আয়ের হিসাব', 'Income')}><Rows><Row label={tr('সার্ভিস', 'Services')}>{taka(s.income.service)}</Row><Row label={tr('পণ্য', 'Products')}>{taka(s.income.product)}</Row>{s.income.other !== 0 && <Row label={tr('যাতায়াত ও ফি', 'Travel and fees')}>{taka(s.income.other)}</Row>}<Row label={tr('ছাড়', 'Discounts')}>{taka(-s.income.discount)}</Row><Row label={tr('ফেরত', 'Refunds')}>{taka(-s.income.refund)}</Row><Row strong label={tr('আয়', 'Income')}>{taka(s.income.net)}</Row></Rows></Part>
                 <Part title={tr('কাজ', 'Work')}><Rows><Row label={tr('বিল', 'Bills')}>{num(s.bills)}{s.voids > 0 && <span className="ml-2 text-sm text-bad">{tr(`বাতিল ${num(s.voids)}`, `Void ${s.voids}`)}</span>}</Row><Row label={tr('ওয়াক-ইন', 'Walk-ins')}>{num(s.tokens)}</Row>{Object.entries(s.bookings).map(([k, n]) => <Row key={k} label={tr(`বুকিং, ${statusWord(k as Status)}`, `Bookings, ${statusWord(k as Status)}`)}>{num(n)}</Row>)}</Rows></Part>
               </div>
             </div>

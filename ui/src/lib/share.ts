@@ -1,6 +1,6 @@
-import { post } from './api'
+import { BASE, post } from './api'
 import { clock, date, dayName, num, taka, weekday } from './format'
-import type { BillHead, BillLine, Boot, Booking, ShareEvent } from './types'
+import type { BillHead, BillLine, Boot, Booking, BridalFile, EventKind, ShareEvent } from './types'
 
 /** The texts are Bangla whatever the language of the app is: they go to the customers. */
 const fill = (text: string, values: Record<string, string>) => text.replace(/\{([a-z_]+)\}/g, (_, key: string) => values[key] ?? '').trim()
@@ -13,6 +13,15 @@ export const bookingText = (boot: Boot, event: 'confirm' | 'reminder', b: Pick<B
 export const billText = (boot: Boot, event: 'receipt' | 'due', b: BillHead & { items?: BillLine[] }) =>
   fill(boot.texts[event], { ...salonOf(boot), name: b.customer?.name ?? 'গ্রাহক', number: num(b.number), date: date(b.issued_at.slice(0, 10), true), services: (b.items ?? []).map((i) => `${i.name}: ${taka(i.unit_price * i.qty)}`).join('\n'),
     total: taka(b.total), paid: taka(b.paid), due: b.due ? `\nবকেয়া: ${taka(b.due)}` : '', due_amount: taka(b.due) })
+
+const EVENT: Record<EventKind, string> = { trial: 'ট্রায়াল', mehedi: 'মেহেদি', holud: 'হলুদ', akd: 'আকদ', wedding: 'বিয়ে', reception: 'বউভাত', other: 'অনুষ্ঠান' }
+export const quoteLink = (f: { code: string }) => `${BASE || location.origin}/q/${f.code}`
+export const fileText = (boot: Boot, event: 'quote' | 'instalment', f: BridalFile) => {
+  let left = f.money.paid
+  const next = f.dues.find((d) => (left -= d.amount) < 0)
+  return fill(boot.texts[event], { ...salonOf(boot), name: f.customer.name, link: quoteLink(f), events: f.days.map((d) => `${EVENT[d.kind]}: ${date(d.starts_at.slice(0, 10))}, ${clock(d.starts_at)}`).join('\n'), total: taka(f.money.total), paid: taka(f.money.paid), remaining: taka(f.money.remaining),
+    next: next && f.money.remaining ? `\nপরের কিস্তি: ${date(next.day)}, ${taka(Math.min(next.amount, -left))}` : '' })
+}
 
 /** Opens WhatsApp of whoever sits here, with the text typed in. Nothing is sent before they press send there. */
 export function share(event: ShareEvent, phone: string | null | undefined, text: string) {

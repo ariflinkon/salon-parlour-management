@@ -19,10 +19,13 @@ class Picture
         return $name;
     }
 
-    /** The picture of a customer: a JPEG, locked with the key of the server, in a folder no address leads to. */
-    public static function lock(string $bytes, string $path): void
+    /** The picture of a customer: a JPEG, locked with the key of the server, in a folder no address leads to. Gives the room it takes. */
+    public static function lock(string $bytes, string $path): int
     {
-        Storage::disk('local')->put($path, Crypt::encryptString(self::drawn($bytes, 1600, true)));
+        $locked = Crypt::encryptString(self::drawn($bytes, 1600, true));
+        Storage::disk('local')->put($path, $locked);
+
+        return strlen($locked);
     }
 
     public static function unlock(string $path): string

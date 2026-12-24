@@ -1,16 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, MessageCircle, Pencil, Play, ReceiptText, RotateCcw, UserX, X } from 'lucide-react'
+import { Check, MapPin, MessageCircle, Pencil, Play, ReceiptText, RotateCcw, UserX, X } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
-import { get, post, uuid } from '../lib/api'
+import { Link, useNavigate } from 'react-router'
+import { get, post } from '../lib/api'
 import { memberOf, placeOf, useBoot, useRefresh, itemName } from '../lib/boot'
 import { clock, dayLabel, minutes, num, phone, taka, today } from '../lib/format'
 import { tr } from '../lib/i18n'
 import { bookingText, share } from '../lib/share'
-import type { Booking, Method } from '../lib/types'
-import { lengthWord, METHODS, methodWord } from '../lib/words'
+import type { Booking } from '../lib/types'
+import { eventWord, lengthWord } from '../lib/words'
 import { DepositCheck } from './DepositCheck'
-import { Ask, Button, Field, Input, Loading, Money, Row, Rows, Select, Sheet, StatusTag, Tag, useToast, useWork } from './ui'
+import { PaySheet } from './Pay'
+import { Ask, Button, Loading, Row, Rows, Sheet, StatusTag, Tag, useToast, useWork } from './ui'
 
 export function BookingSheet({ id, seed, onClose }: { id: number; seed?: Booking; onClose: () => void }) {
   const boot = useBoot()
@@ -36,7 +37,7 @@ export function BookingSheet({ id, seed, onClose }: { id: number; seed?: Booking
       {(b.status === 'confirmed' || b.status === 'serving' || b.status === 'done') && !b.bill_id && b.day <= today() && <Button look="main" icon={ReceiptText} className="grow" onClick={() => navigate(`/bills/new?booking=${b.id}`)}>{tr('বিল করুন', 'Make the bill')}</Button>}
       {b.bill_id && <Button look="main" icon={ReceiptText} className="grow" onClick={() => navigate(`/bills/${b.bill_id}`)}>{tr('বিল দেখুন', 'See the bill')}</Button>}
       {b.status === 'confirmed' && boot.share && <Button icon={MessageCircle} onClick={() => tell('confirm')}>{tr('WhatsApp-এ শেয়ার', 'Share on WhatsApp')}</Button>}
-      {(b.status === 'cancelled' || b.status === 'no_show') && <Button icon={RotateCcw} busy={busy} onClick={() => work(() => to('confirmed'))}>{tr('আবার চালু করুন', 'Bring it back')}</Button>}
+      {(b.status === 'cancelled' || b.status === 'no_show') && !b.event && <Button icon={RotateCcw} busy={busy} onClick={() => work(() => to('confirmed'))}>{tr('আবার চালু করুন', 'Bring it back')}</Button>}
     </>}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <StatusTag status={b.status} />
@@ -49,6 +50,8 @@ export function BookingSheet({ id, seed, onClose }: { id: number; seed?: Booking
       {b.customer?.phone && <p><a href={`tel:${b.customer.phone}`} className="font-medium text-brand underline underline-offset-2">{phone(b.customer.phone)}</a></p>}
       {b.cancel_reason && <p className="mt-1 text-sm text-bad">{tr('কারণ', 'Reason')}: {b.cancel_reason}</p>}
       {b.want_gender && <p className="mt-1 text-sm text-soft">{b.want_gender === 'female' ? tr('নারী স্টাফ চেয়েছেন', 'Wants a woman') : tr('পুরুষ স্টাফ চেয়েছেন', 'Wants a man')}</p>}
+      {b.event && <p className="mt-2 border-l-4 border-brand bg-white px-3 py-2"><Link to={`/bridal/${b.event.file_id}`} className="font-semibold text-brand underline underline-offset-2">{tr(`ব্রাইডাল ফাইল, ${eventWord(b.event.kind)}`, `Bridal file, ${eventWord(b.event.kind)}`)}</Link><span className="block text-sm text-soft">{tr('সার্ভিস, তারিখ, টাকা ও বাতিল ফাইল থেকে হয়।', 'Services, date, money and cancelling are in the file.')}</span></p>}
+      {b.visit && <p className="mt-2 border-l-4 border-accent bg-white px-3 py-2"><MapPin size={16} aria-hidden className="mr-1 inline text-accent" />{[b.visit.area, b.visit.address].filter(Boolean).join(', ')}<span className="block text-sm text-soft">{tr(`যেতে ${minutes(b.visit.travel_min)}`, `${minutes(b.visit.travel_min)} one way`)}{b.visit.charge > 0 && ` · ${tr('যাতায়াত', 'Travel')} ${taka(b.visit.charge)}`} · <Link to="/visits" className="font-medium text-brand underline underline-offset-2">{tr('হাজিরা ও সরঞ্জাম', 'Check-in and equipment')}</Link></span></p>}
       {b.note && <p className="mt-3 border-l-4 border-accent bg-white px-3 py-2">{b.note}</p>}
 
       <ul className="my-4 divide-y divide-line border-y border-line bg-white">
@@ -61,43 +64,24 @@ export function BookingSheet({ id, seed, onClose }: { id: number; seed?: Booking
         ))}
       </ul>
       <Rows>
-        {sum > 0 && <Row label={tr('আনুমানিক মোট', 'Expected total')}>{taka(sum)}</Row>}
+        {sum > 0 && <Row label={b.agreed ? tr('ঠিক হওয়া মোট', 'Agreed total') : tr('আনুমানিক মোট', 'Expected total')}>{taka(b.agreed?.total ?? sum + (b.visit?.charge ?? 0))}</Row>}
         {!!b.advance && <Row label={tr('জমা অগ্রিম', 'Advance held')} tone="ok">{taka(b.advance)}</Row>}
       </Rows>
       {b.deposits.map((d) => <DepositCheck key={d.id} deposit={d} />)}
       {(open || b.status === 'done') && (
         <div className="mt-5 flex flex-wrap gap-2">
-          {open && <Button small icon={Pencil} onClick={() => navigate(`/bookings/${b.id}/edit`)}>{tr('বদলান', 'Change')}</Button>}
-          {b.status === 'confirmed' && b.customer && <Button small onClick={() => setAsk('advance')}>{tr('অগ্রিম নিন', 'Take an advance')}</Button>}
+          {open && !b.event && <Button small icon={Pencil} onClick={() => navigate(`/bookings/${b.id}/edit`)}>{tr('বদলান', 'Change')}</Button>}
+          {b.status === 'confirmed' && b.customer && !b.event && <Button small onClick={() => setAsk('advance')}>{tr('অগ্রিম নিন', 'Take an advance')}</Button>}
           {b.status === 'serving' && <Button small icon={Check} busy={busy} onClick={() => work(() => to('done'))}>{tr('কাজ শেষ', 'Finished')}</Button>}
           {b.status === 'serving' && <Button small busy={busy} onClick={() => work(() => to('confirmed'))}>{tr('শুরু হয়নি', 'Not started')}</Button>}
           {b.status === 'done' && !b.bill_id && <Button small busy={busy} onClick={() => work(() => to('serving'))}>{tr('কাজ আবার চালু', 'Not finished')}</Button>}
-          {b.status === 'confirmed' && b.starts_at <= today() + 'T23:59' && <Button small look="danger" icon={UserX} onClick={() => setAsk('no_show')}>{tr('আসেননি', 'No-show')}</Button>}
-          {b.status === 'confirmed' && <Button small look="danger" icon={X} onClick={() => setAsk('cancel')}>{tr('বাতিল করুন', 'Cancel it')}</Button>}
+          {b.status === 'confirmed' && !b.event && b.starts_at <= today() + 'T23:59' && <Button small look="danger" icon={UserX} onClick={() => setAsk('no_show')}>{tr('আসেননি', 'No-show')}</Button>}
+          {b.status === 'confirmed' && !b.event && <Button small look="danger" icon={X} onClick={() => setAsk('cancel')}>{tr('বাতিল করুন', 'Cancel it')}</Button>}
         </div>
       )}
       {ask === 'cancel' && <Ask title={tr('বুকিং বাতিল', 'Cancel the booking')} text={b.advance ? tr(`${taka(b.advance)} অগ্রিম কাস্টমারের নামে জমা থাকবে। ফেরত দিতে হলে কাস্টমারের পাতা থেকে দিন।`, `The advance of ${taka(b.advance)} stays with the customer. To give it back, use the page of the customer.`) : undefined} reason={tr('কারণ', 'Reason')} yes={tr('বাতিল করুন', 'Cancel it')} danger onYes={(why) => to('cancelled', why)} onClose={() => setAsk(null)} />}
       {ask === 'no_show' && <Ask title={tr('কাস্টমার আসেননি?', 'The customer did not come?')} text={tr('এটি কাস্টমারের রেকর্ডে থাকবে এবং সময়টি খালি হবে।', 'This is kept with the customer, and the time becomes free.')} yes={tr('আসেননি', 'No-show')} danger onYes={() => to('no_show')} onClose={() => setAsk(null)} />}
-      {ask === 'advance' && <Advance booking={b} onClose={() => setAsk(null)} />}
-    </Sheet>
-  )
-}
-
-function Advance({ booking, onClose }: { booking: Booking; onClose: () => void }) {
-  const refresh = useRefresh()
-  const say = useToast()
-  const [busy, work] = useWork()
-  const [key] = useState(uuid)
-  const [amount, setAmount] = useState<number | null>(null)
-  const [method, setMethod] = useState<Method>('cash')
-  const [trx, setTrx] = useState('')
-  return (
-    <Sheet side={false} title={tr('অগ্রিম নিন', 'Take an advance')} onClose={onClose} foot={<Button look="main" busy={busy} disabled={!amount || amount < 100} className="grow" onClick={() => work(async () => { await post(`bookings/${booking.id}/advance`, { uuid: key, method, amount, trx: trx.trim() || null }); await refresh(); say(tr('অগ্রিম জমা হয়েছে।', 'The advance was recorded.')); onClose() })}>{amount ? tr(`${taka(amount)} জমা নিন`, `Take ${taka(amount)}`) : tr('জমা নিন', 'Take it')}</Button>}>
-      <div className="space-y-4">
-        <Field label={tr('টাকা', 'Amount')} hint={tr('কাজ শেষে বিল করার আগ পর্যন্ত এটি আয় নয়, কাস্টমারের জমা।', 'Until the bill is made this is money of the customer, not income.')}><Money value={amount} onChange={setAmount} autoFocus /></Field>
-        <Field label={tr('কীভাবে দিলেন', 'Paid with')}><Select value={method} onChange={(e) => setMethod(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{methodWord(m)}</option>)}</Select></Field>
-        {method !== 'cash' && <Field label="TrxID"><Input value={trx} maxLength={60} autoCapitalize="characters" onChange={(e) => setTrx(e.target.value)} /></Field>}
-      </div>
+      {ask === 'advance' && <PaySheet title={tr('অগ্রিম নিন', 'Take an advance')} start={null} hint={tr('কাজ শেষে বিল করার আগ পর্যন্ত এটি আয় নয়, কাস্টমারের জমা।', 'Until the bill is made this is money of the customer, not income.')} onPay={async (body) => { await post(`bookings/${b.id}/advance`, body); await refresh(); say(tr('অগ্রিম জমা হয়েছে।', 'The advance was recorded.')) }} onClose={() => setAsk(null)} />}
     </Sheet>
   )
 }

@@ -37,8 +37,9 @@ export function equalShares(ids: number[]) {
   return ids.map((member_id, n) => ({ member_id, share: n === 0 ? 10000 - each * (ids.length - 1) : each }))
 }
 
-export function sums(lines: Line[], discount: number, tips: number[], payments: Pay[]) {
-  const subtotal = lines.reduce((n, l) => n + (l.price ?? 0) * l.qty, 0)
+/** The way to a customer is on the bill too, but no discount ever counts for it. */
+export function sums(lines: Line[], discount: number, tips: number[], payments: Pay[], travel = 0) {
+  const subtotal = lines.reduce((n, l) => n + (l.price ?? 0) * l.qty, travel)
   const total = Math.max(0, subtotal - discount)
   const tip = tips.reduce((a, b) => a + b, 0)
   const paid = payments.reduce((n, p) => n + p.amount, 0)
@@ -46,9 +47,9 @@ export function sums(lines: Line[], discount: number, tips: number[], payments: 
 }
 
 /** How much is given away against the price list, in hundredths of a percent. Selling below the list counts too. */
-export function givenAway(lines: Line[], discount: number): number {
-  const list = lines.reduce((n, l) => n + (l.list ?? l.price ?? 0) * l.qty, 0)
-  const under = lines.reduce((n, l) => n + Math.max(0, (l.list ?? l.price ?? 0) - (l.price ?? 0)) * l.qty, 0)
+export function givenAway(lines: Line[], discount: number, travel = { list: 0, price: 0 }): number {
+  const list = lines.reduce((n, l) => n + (l.list ?? l.price ?? 0) * l.qty, travel.list)
+  const under = lines.reduce((n, l) => n + Math.max(0, (l.list ?? l.price ?? 0) - (l.price ?? 0)) * l.qty, Math.max(0, travel.list - travel.price))
   return list ? ((under + discount) * 10000) / list : 0
 }
 

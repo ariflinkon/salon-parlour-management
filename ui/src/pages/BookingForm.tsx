@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Repeat, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, House, Repeat, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { get, put, uuid } from '../lib/api'
@@ -12,8 +12,9 @@ import type { Booking, Gender, Length } from '../lib/types'
 import { LENGTHS, lengthWord, levelWord } from '../lib/words'
 import { personBody, personError, personOf, PersonPick, ServicePick, type Person } from '../parts/pick'
 import { Bar, Body } from '../parts/Shell'
-import { Area, Button, Choice, cx, Field, Input, Loaded, Part, Select, useToast, useWork, Whole } from '../parts/ui'
+import { Area, Button, Check, Choice, cx, Field, Input, Loaded, Money, Part, Select, useToast, useWork, Whole } from '../parts/ui'
 
+interface Home { area_id: number | null; address: string; contact: string; travel_min: number | null; charge: number | null }
 interface Item { key: string; service_id: number; member_id: number | null; place_id: number | null; length: Length | ''; price?: number | null }
 
 export default function BookingForm() {
@@ -33,7 +34,7 @@ function Form({ old }: { old?: Booking }) {
   const [busy, work] = useWork()
   // A booking made offline that could not be kept comes back here to get another time.
   const [again] = useState(() => waiting().find((w) => w.uuid === query.get('again')))
-  const before = again?.body as { items?: Item[]; note?: string; name?: string; phone?: string; customer_id?: number; start?: string } | undefined
+  const before = again?.body as { items?: Item[]; note?: string; name?: string; phone?: string; customer_id?: number; start?: string; home?: Home | null } | undefined
   const [items, setItems] = useState<Item[]>(() => old ? old.items.map((i) => ({ key: uuid(), service_id: i.service_id, member_id: i.member_id, place_id: i.place_id, length: i.length || '', price: i.price }))
     : before?.items?.map((i) => ({ ...i, key: uuid(), length: i.length ?? '', member_id: i.member_id ?? null, place_id: i.place_id ?? null }))
     ?? (query.get('services') ?? '').split(',').filter(Boolean).map((s) => ({ key: uuid(), service_id: +s, member_id: +(query.get('member') ?? 0) || null, place_id: null, length: '' })))
@@ -43,6 +44,9 @@ function Form({ old }: { old?: Booking }) {
   const [gender, setGender] = useState<Gender | null>(old?.want_gender ?? null)
   const [note, setNote] = useState(old?.note ?? before?.note ?? '')
   const [repeat, setRepeat] = useState<{ unit: 'week' | 'month'; every: number; times: number } | null>(null)
+  const areas = boot.areas.filter((a) => a.is_active || a.id === old?.visit?.area_id)
+  const at = (id: number | null): Pick<Home, 'area_id' | 'travel_min' | 'charge'> => { const a = areas.find((x) => x.id === id); return { area_id: a?.id ?? null, travel_min: a?.travel_min ?? 30, charge: a?.charge ?? 0 } }
+  const [home, setHome] = useState<Home | null>(() => old?.visit ? { ...old.visit, contact: old.visit.contact ?? '' } : before?.home ? { ...before.home, contact: before.home.contact ?? '' } : boot.bridal && query.get('home') ? { ...at(areas[0]?.id ?? null), address: '', contact: '' } : null)
   const [picking, setPicking] = useState(!items.length)
   const first = +(query.get('member') ?? 0) || null
 
@@ -55,8 +59,8 @@ function Form({ old }: { old?: Booking }) {
   const sum = items.reduce((n, i) => { const s = serviceOf(boot, i.service_id); return n + (i.price ?? (s ? priceOf(s, i.length, memberOf(boot, i.member_id)?.level) : 0) ?? 0) }, 0)
 
   const times = useQuery({
-    queryKey: ['times', day, items.map((i) => i.service_id), chosen, gender],
-    queryFn: () => get<{ times: string[] }>('times', { day, services: items.map((i) => i.service_id), member_id: chosen.length === 1 ? chosen[0] : null, gender }),
+    queryKey: ['times', day, items.map((i) => i.service_id), chosen, gender, home?.travel_min, !!home],
+    queryFn: () => get<{ times: string[] }>('times', { day, services: items.map((i) => i.service_id), member_id: chosen.length === 1 ? chosen[0] : null, gender, travel: home ? home.travel_min ?? 0 : null }),
     enabled: items.length > 0, staleTime: 10_000, retry: false,
   })
   const free = times.data?.times ?? []
@@ -64,11 +68,12 @@ function Form({ old }: { old?: Booking }) {
     .map(([name, from, to]) => ({ name, rows: free.filter((t) => { const m = minutesOf('0000-00-00T' + t); return m >= from && m < to }) })).filter((p) => p.rows.length), [free])
   useEffect(() => { if (query.get('time') && !old && !again && first && items.length === 0) setPicking(true) }, [])
 
-  const need = !items.length ? tr('অন্তত একটি সার্ভিস বাছুন', 'Choose at least one service') : !person.id && !person.name.trim() && !person.phone.trim() ? tr('কাস্টমারের নাম বা নম্বর দিন', 'Enter a name or number') : personError(person) ?? (!time ? tr('সময় বাছুন', 'Choose a time') : null)
+  const need = !items.length ? tr('অন্তত একটি সার্ভিস বাছুন', 'Choose at least one service') : !person.id && !person.name.trim() && !person.phone.trim() ? tr('কাস্টমারের নাম বা নম্বর দিন', 'Enter a name or number') : personError(person) ?? (home && home.address.trim().length < 5 ? tr('বাসার ঠিকানা লিখুন', 'Enter the address') : !time ? tr('সময় বাছুন', 'Choose a time') : null)
 
   const save = () => work(async () => {
     const body = { start: `${day}T${time}`, want_gender: gender, note: note.trim() || null, ...personBody(person),
-      items: items.map((i) => ({ service_id: i.service_id, ...(i.member_id && { member_id: i.member_id }), ...(i.place_id && { place_id: i.place_id }), ...(i.length && { length: i.length }), ...(old && i.price != null && { price: i.price }) })) }
+      ...(home ? { home: { area_id: home.area_id, address: home.address.trim(), contact: home.contact.trim() || null, travel_min: home.travel_min ?? 0, charge: home.charge ?? 0 } } : old?.visit ? { home: null } : {}),
+      items: items.map((i) => ({ service_id: i.service_id, ...(i.member_id && { member_id: i.member_id }), ...(i.place_id && !home && { place_id: i.place_id }), ...(i.length && { length: i.length }), ...(old && i.price != null && { price: i.price }) })) }
     if (old) {
       await put(`bookings/${old.id}`, { ...body, version: old.version })
       say(tr('বুকিং বদলানো হয়েছে।', 'The booking was changed.'))
@@ -117,7 +122,7 @@ function Form({ old }: { old?: Booking }) {
                             <option value="">{tr('চুলের দৈর্ঘ্য', 'Hair length')}</option>
                             {LENGTHS.map((l) => <option key={l} value={l}>{lengthWord(l)}</option>)}
                           </Select>}
-                          {s.place !== 'none' && <Select aria-label={tr('চেয়ার বা রুম', 'Chair or room')} value={item.place_id ?? ''} onChange={(e) => set(item.key, { place_id: +e.target.value || null })}>
+                          {s.place !== 'none' && !home && <Select aria-label={tr('চেয়ার বা রুম', 'Chair or room')} value={item.place_id ?? ''} onChange={(e) => set(item.key, { place_id: +e.target.value || null })}>
                             <option value="">{s.place === 'chair' ? tr('যে চেয়ার খালি', 'Any free chair') : tr('যে রুম খালি', 'Any free room')}</option>
                             {boot.places.filter((p) => p.is_active && p.kind === s.place).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                           </Select>}
@@ -133,6 +138,16 @@ function Form({ old }: { old?: Booking }) {
             <Part title={tr('কাস্টমার', 'Customer')}>
               <PersonPick value={person} onChange={setPerson} need />
               {genders && <div className="mt-4"><p className="mb-1 text-sm font-medium">{tr('কার হাতে কাজ চান', 'Preferred staff')}</p><Choice small label={tr('কার হাতে কাজ চান', 'Preferred staff')} value={gender} onChange={setGender} options={[{ value: null, label: tr('যে কেউ', 'Anybody') }, { value: 'female', label: tr('নারী স্টাফ', 'A woman') }, { value: 'male', label: tr('পুরুষ স্টাফ', 'A man') }]} /></div>}
+              {(boot.bridal || home) && <div className="mt-4 border-y border-line bg-white px-4 py-1">
+                <Check checked={!!home} onChange={(on) => setHome(on ? { ...at(areas[0]?.id ?? null), address: '', contact: '' } : null)}><House size={17} aria-hidden className="mr-1.5 inline text-accent" />{tr('হোম সার্ভিস, কাস্টমারের বাসায়', 'Home service, at their home')}</Check>
+                {home && <div className="grid grid-cols-2 gap-3 pb-3">
+                  <Field label={tr('এলাকা', 'Area')} className="col-span-2"><Select value={home.area_id ?? ''} onChange={(e) => setHome({ ...home, ...at(+e.target.value || null) })}><option value="">{tr('তালিকার বাইরে', 'Not in the list')}</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
+                  <Field label={tr('ঠিকানা', 'Address')} className="col-span-2"><Area value={home.address} maxLength={400} onChange={(e) => setHome({ ...home, address: e.target.value })} /></Field>
+                  <Field label={tr('যেতে কত মিনিট', 'Minutes one way')} hint={tr('যাওয়া-আসার সময়ও আটকে থাকবে', 'The way there and back is kept free')}><Whole value={home.travel_min} onChange={(travel_min) => setHome({ ...home, travel_min: travel_min === null ? null : Math.min(480, travel_min) })} /></Field>
+                  <Field label={tr('যাতায়াত খরচ', 'Travel charge')}><Money value={home.charge} onChange={(charge) => setHome({ ...home, charge })} /></Field>
+                  <Field label={tr('জরুরি যোগাযোগ', 'Emergency contact')} hint={tr('সেখানে আর কাকে ফোন করা যায়। শুধু কাউন্টার দেখবে।', 'Whom else to call there. Only the counter sees it.')} className="col-span-2"><Input value={home.contact} maxLength={120} onChange={(e) => setHome({ ...home, contact: e.target.value })} /></Field>
+                </div>}
+              </div>}
               <Field label={tr('নোট', 'Note')} className="mt-4"><Area value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></Field>
             </Part>
           </div>

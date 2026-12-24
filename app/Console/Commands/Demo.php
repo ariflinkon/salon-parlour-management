@@ -2,8 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Exceptions\Refused;
+use App\Models\Area;
 use App\Models\Booking;
 use App\Models\Branch;
+use App\Models\BridalPackage;
 use App\Models\Customer;
 use App\Models\Deposit;
 use App\Models\Member;
@@ -16,6 +19,7 @@ use App\Models\Token;
 use App\Models\Waiting;
 use App\Services\Billing;
 use App\Services\Bookings;
+use App\Services\Bridal;
 use App\Services\Planner;
 use App\Services\Queue;
 use App\Services\Setup;
@@ -46,7 +50,8 @@ class Demo extends Command
     private const PRICES = ['চুল কাটা' => 500, 'ব্লো ড্রাই' => 600, 'চুল আয়রন' => 800, 'হেয়ার স্পা' => 1500, 'খোঁপা ও হেয়ারস্টাইল' => 1000, 'তেল ম্যাসাজ' => 400, 'ফুল হেয়ার কালার' => 3500, 'রুট টাচ-আপ' => 1500, 'হাইলাইট' => 4500, 'রিবন্ডিং' => 6500, 'কেরাটিন ট্রিটমেন্ট' => 7000,
         'মেহেদি প্যাক' => 700, 'ক্লিনজিং ফেসিয়াল' => 1200, 'গোল্ড ফেসিয়াল' => 2500, 'হাইড্রা ফেসিয়াল' => 3000, 'ফেয়ার পলিশ' => 900, 'ভ্রু থ্রেডিং' => 60, 'আপার লিপ' => 40, 'ফুল ফেস থ্রেডিং' => 250, 'হাত ওয়াক্সিং' => 500, 'পা ওয়াক্সিং' => 800, 'ম্যানিকিউর' => 700,
         'পেডিকিউর' => 900, 'নেইল এক্সটেনশন' => 2500, 'পার্টি মেকআপ' => 3000, 'হালকা মেকআপ' => 1500, 'শাড়ি পরানো' => 500, 'হিজাব সেটিং' => 400, 'মেহেদি পরানো' => 800, 'বাচ্চাদের চুল কাটা' => 200, 'চুল ধোয়া ও সেট' => 100, 'শেভ' => 100, 'দাড়ি ট্রিম ও শেপ' => 150,
-        'চুল ও দাড়ি একসাথে' => 350, 'চুলের কালার' => 600, 'দাড়ির কালার' => 250, 'ফেসিয়াল' => 800, 'ফেস ওয়াশ ও স্ক্রাব' => 300, 'হেড ম্যাসাজ' => 150, 'বডি ম্যাসাজ' => 1000];
+        'চুল ও দাড়ি একসাথে' => 350, 'চুলের কালার' => 600, 'দাড়ির কালার' => 250, 'ফেসিয়াল' => 800, 'ফেস ওয়াশ ও স্ক্রাব' => 300, 'হেড ম্যাসাজ' => 150, 'বডি ম্যাসাজ' => 1000,
+        'বিয়ের মেকআপ' => 15000, 'হলুদের মেকআপ' => 8000, 'আকদের মেকআপ' => 9000, 'বউভাতের মেকআপ' => 12000, 'ট্রায়াল মেকআপ' => 2000];
 
     public function handle(Setup $setup): int
     {
@@ -70,6 +75,7 @@ class Demo extends Command
 
     private function fill(Salon $salon, string $kind): void
     {
+        $kind === 'ladies' && app(Setup::class)->services('artist');
         $branch = Tenant::branch();
         $owner = Member::firstOrFail();
         Tenant::use($salon, $owner);
@@ -95,6 +101,8 @@ class Demo extends Command
         foreach (self::CUSTOMERS[$kind] as $n => $name) {
             $customers[] = Customer::create(['name' => $name, 'phone' => sprintf('0171100%04d', 101 + $n), 'gender' => $kind === 'ladies' ? 'female' : 'male']);
         }
+        // The bride's days are taken first; the rest of the week fills in around them.
+        $kind === 'ladies' && $this->bridal($salon, $branch, $customers);
         for ($ago = (int) $this->option('days'); $ago >= -2; $ago--) {
             $this->day($branch, now()->startOfDay()->subDays($ago), $customers, $kind);
         }
@@ -134,6 +142,51 @@ class Demo extends Command
             'items' => $booking->items->map(fn ($i): array => ['service_id' => $i->service_id, 'length' => $i->length, 'staff' => [['member_id' => $i->member_id]]])->all(),
             'payments' => [['method' => ['cash', 'cash', 'bkash', 'nagad', 'card'][mt_rand(0, 4)], 'amount' => $total - $discount - $due]],
         ]);
+    }
+
+    /** A bride who has booked, one who is still thinking, and a visit at a home today. @param list<Customer> $customers */
+    private function bridal(Salon $salon, Branch $branch, array $customers): void
+    {
+        $salon->update(['settings' => ['home_contact' => ['name' => 'নাসরিন আক্তার', 'phone' => '01700000002']] + $salon->settings]);
+        $areas = [];
+        foreach ([['ধানমন্ডি', 30000, 15], ['মোহাম্মদপুর', 50000, 30], ['উত্তরা', 120000, 75]] as [$name, $charge, $minutes]) {
+            $areas[] = Area::create(['name' => $name, 'charge' => $charge, 'travel_min' => $minutes]);
+        }
+        $services = Service::with('prices')->get()->keyBy('name');
+        $id = fn (string $name): int => $services[$name]->id;
+        $package = BridalPackage::create(['name' => 'পূর্ণ ব্রাইডাল', 'items' => [
+            ['event' => 'trial', 'service_id' => $id('ট্রায়াল মেকআপ'), 'for_whom' => null, 'price' => 100000],
+            ['event' => 'holud', 'service_id' => $id('হলুদের মেকআপ'), 'for_whom' => null, 'price' => 700000],
+            ['event' => 'wedding', 'service_id' => $id('বিয়ের মেকআপ'), 'for_whom' => null, 'price' => 1400000],
+            ['event' => 'reception', 'service_id' => $id('বউভাতের মেকআপ'), 'for_whom' => null, 'price' => 1100000],
+        ]]);
+        $staff = Member::where('role', 'staff')->orderBy('sort')->pluck('id');
+        $line = fn (string $name, int $price, int $who, ?string $whom = null): array => ['service_id' => $id($name), 'price' => $price, 'member_id' => $staff[$who], 'for_whom' => $whom];
+        $bridal = app(Bridal::class);
+        $file = fn (int $customer, array $events, int $discount, array $dues, ?int $package = null) => $bridal->save(null, ['uuid' => (string) Str::uuid(), 'customer_id' => $customers[$customer]->id, 'package_id' => $package, 'discount' => $discount,
+            'terms' => $salon->setting('bridal_terms'), 'valid_until' => today()->addDays(7)->format('Y-m-d'), 'events' => $events, 'dues' => $dues]);
+
+        $holud = today()->addDays(9)->setTime(14, 0);
+        $booked = $file(7, [
+            ['kind' => 'holud', 'starts_at' => $holud, 'ready_at' => $holud->copy()->setTime(17, 0), 'at_home' => true, 'area_id' => $areas[1]->id, 'address' => 'বাড়ি ২১, তাজমহল রোড, মোহাম্মদপুর', 'charge' => 50000, 'items' => [$line('হলুদের মেকআপ', 700000, 0), $line('শাড়ি পরানো', 50000, 1)]],
+            ['kind' => 'wedding', 'starts_at' => $holud->copy()->addDay()->setTime(13, 0), 'ready_at' => $holud->copy()->addDay()->setTime(19, 30), 'note' => 'লাল বেনারসি, সোনালি ওড়না', 'items' => [$line('বিয়ের মেকআপ', 1400000, 0), $line('খোঁপা ও হেয়ারস্টাইল', 100000, 1), $line('পার্টি মেকআপ', 300000, 2, 'মা'), $line('পার্টি মেকআপ', 300000, 2, 'বোন')]],
+        ], 100000, [['day' => today()->format('Y-m-d'), 'amount' => 1000000], ['day' => today()->addDays(5)->format('Y-m-d'), 'amount' => 500000], ['day' => $holud->copy()->addDay()->format('Y-m-d'), 'amount' => 1300000]], $package->id);
+        $bridal->accept($booked, $customers[7]->name, 'counter');
+        $bridal->book($booked);
+        $bridal->pay($booked, (string) Str::uuid(), 'bkash', 1000000, 'CLN'.strtoupper(Str::random(7)));
+        $booked->checks()->limit(2)->update(['member_id' => $staff[0]]);
+
+        $wedding = today()->addDays(30)->setTime(15, 0);
+        $file(8, [['kind' => 'wedding', 'starts_at' => $wedding, 'ready_at' => $wedding->copy()->setTime(18, 30), 'items' => [$line('বিয়ের মেকআপ', 1500000, 0), $line('হিজাব সেটিং', 40000, 1)]]], 0, [['day' => today()->format('Y-m-d'), 'amount' => 600000], ['day' => $wedding->format('Y-m-d'), 'amount' => 940000]]);
+
+        foreach ([today()->setTime(16, 0), today()->addDays(2)->setTime(11, 0)] as $n => $start) {
+            try {
+                app(Bookings::class)->create(['branch' => $branch, 'customer' => $customers[9 + $n], 'source' => 'counter', 'status' => 'confirmed', 'start' => $start, 'home' => ['area_id' => $areas[$n]->id, 'address' => ['ফ্ল্যাট ৪বি, রোড ৮, ধানমন্ডি', 'বাড়ি ৭, নূরজাহান রোড, মোহাম্মদপুর'][$n], 'contact' => null, 'travel_min' => $areas[$n]->travel_min, 'charge' => $areas[$n]->charge]],
+                    [['service_id' => $id('পার্টি মেকআপ'), 'member_id' => $staff[2]]]);
+            } catch (Refused) {
+                // Made late in the evening, today is over. The demo goes without this visit.
+            }
+        }
     }
 
     /** What waits for an answer now. @param list<Customer> $customers */
