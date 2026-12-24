@@ -66,7 +66,7 @@ export function BillView() {
       <Bar title={bill.data ? tr(`বিল নং ${num(bill.data.bill.number)}`, `Bill no. ${bill.data.bill.number}`) : tr('বিল', 'Bill')} back="/bills" />
       <Body>
         <Loaded query={bill}>{({ bill: b }) => (
-          <div className="grid gap-9 desk:grid-cols-[minmax(0,1fr)_390px]">
+          <div className="grid gap-9 grid-cols-1 desk:grid-cols-[minmax(0,1fr)_390px]">
             <div>
               <div className="mb-4 flex flex-wrap items-center gap-3">
                 <BillTag bill={b} />{b.was_offline && <Tag tone="plain">{tr('অফলাইনে করা', 'Made offline')}</Tag>}

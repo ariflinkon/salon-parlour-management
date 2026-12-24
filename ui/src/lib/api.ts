@@ -32,8 +32,8 @@ function reached(yes: boolean) {
 }
 window.addEventListener('offline', () => reached(false))
 
-let onSignedOut = () => {}
-export const whenSignedOut = (call: () => void) => { onSignedOut = call }
+let onSignedOut: (path: string) => void = () => {}
+export const whenSignedOut = (call: (path: string) => void) => { onSignedOut = call }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
@@ -54,7 +54,7 @@ export async function api<T = { ok: true }>(method: Method, path: string, body?:
   if (answer.ok && data !== null) return data as T
   const error = data?.error
   if (error) {
-    if (answer.status === 401 && error.code === 'SIGNED_OUT') onSignedOut()
+    if (answer.status === 401 && error.code === 'SIGNED_OUT') onSignedOut(path)
     throw new ApiError(answer.status, error.code, error.bn, error.en)
   }
   if (answer.status === 422) throw new ApiError(422, 'FIELDS', 'কিছু ঘর ঠিকমতো পূরণ হয়নি। দেখে আবার চেষ্টা করুন।', 'Some fields are not right. Check them and try again.', data?.errors ?? {})

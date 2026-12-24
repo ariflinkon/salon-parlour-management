@@ -106,7 +106,7 @@ function Counter({ booking, token }: { booking?: Booking; token?: Token }) {
     <>
       <Bar title={booking ? tr('বুকিংয়ের বিল', 'Bill of a booking') : tr('নতুন বিল', 'New bill')} back="/bills" />
       <Body>
-        <div className="grid gap-x-9 desk:grid-cols-[minmax(0,1fr)_390px]">
+        <div className="grid gap-x-9 grid-cols-1 desk:grid-cols-[minmax(0,1fr)_390px]">
           <div>
             <Part title={tr('সার্ভিস ও পণ্য', 'Services and products')} extra={booking && <span className="text-sm text-soft">{clock(booking.starts_at)}</span>}>
               {lines.length > 0 && <ul className="mb-3 divide-y divide-line border-y border-rule bg-white">{lines.map((l) => <LineRow key={l.key} line={l} set={(c) => set(l.key, c)} reprice={(c) => set(l.key, reprice(l, c))} drop={() => setLines((old) => old.filter((x) => x.key !== l.key))} />)}</ul>}

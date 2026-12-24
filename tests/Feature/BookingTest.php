@@ -78,6 +78,21 @@ class BookingTest extends TestCase
         $this->book($owner, [['service_id' => $service->id, 'member_id' => $a->id]])->assertCreated();
     }
 
+    public function test_a_dragged_booking_takes_another_free_chair_when_its_own_is_taken(): void
+    {
+        $salon = $this->salon();
+        [$owner, $a, $b] = [$this->member($salon, 'owner'), $this->member($salon), $this->member($salon)];
+        [$one, $two] = $this->chairs($salon);
+        $service = $this->service($salon, ['place' => 'chair']);
+        $item = fn ($member, $place) => [['service_id' => $service->id, 'member_id' => $member->id, 'place_id' => $place]];
+        $first = $this->book($owner, $item($a, $one))->assertCreated()->json('booking');
+        $this->book($owner, $item($b, $one), '2026-12-24T17:00')->assertCreated();
+        $move = fn (array $to) => $this->by($owner, 'POST', "booking-items/{$first['items'][0]['id']}/move", ['start' => '2026-12-24T17:00'] + $to);
+        $move(['place_id' => $one])->assertStatus(409);
+        $move(['member_id' => $a->id])->assertOk()->assertJsonPath('booking.items.0.place_id', $two);
+        $move(['member_id' => $b->id])->assertStatus(409);
+    }
+
     public function test_cancelling_frees_the_time_and_bringing_it_back_needs_it_free(): void
     {
         $salon = $this->salon();

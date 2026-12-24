@@ -3,7 +3,7 @@ import { Check, MessageCircle, Pencil, Play, ReceiptText, RotateCcw, UserX, X } 
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { get, post, uuid } from '../lib/api'
-import { memberOf, placeOf, useBoot, useRefresh } from '../lib/boot'
+import { memberOf, placeOf, useBoot, useRefresh, itemName } from '../lib/boot'
 import { clock, dayLabel, minutes, num, phone, taka, today } from '../lib/format'
 import { tr } from '../lib/i18n'
 import { bookingText, share } from '../lib/share'
@@ -54,7 +54,7 @@ export function BookingSheet({ id, seed, onClose }: { id: number; seed?: Booking
       <ul className="my-4 divide-y divide-line border-y border-line bg-white">
         {b.items.map((i) => (
           <li key={i.id} className="flex justify-between gap-3 px-4 py-2.5">
-            <div className="leading-snug"><p className="font-semibold">{i.name}{i.length && <span className="font-normal text-soft"> ({lengthWord(i.length)})</span>}</p>
+            <div className="leading-snug"><p className="font-semibold">{itemName(boot, i)}{i.length && <span className="font-normal text-soft"> ({lengthWord(i.length)})</span>}</p>
               <p className="text-sm text-soft">{[clock(i.starts_at), minutes(i.work_min + i.wait_min + i.finish_min), memberOf(boot, i.member_id)?.name ?? tr('স্টাফ ঠিক হয়নি', 'No staff yet'), placeOf(boot, i.place_id)?.name].filter(Boolean).join(' · ')}</p></div>
             {i.price !== null && <span className="shrink-0 whitespace-nowrap font-medium">{taka(i.price)}</span>}
           </li>

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, MapPin, Phone, Plus } from 'lucide-react'
+import { Check, ChevronDown, MapPin, Phone, Plus } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ApiError, get, post, problem, uuid } from '../lib/api'
@@ -103,7 +103,7 @@ function Form({ page, slug, reload }: { page: Page; slug: string; reload: () => 
         <div className="border-y border-rule bg-white">
           {page.categories.map((c, n) => { const rows = page.services.filter((s) => s.category_id === c.id); return (
             <details key={c.id} open={page.categories.length < 4 || n === 0 || undefined} className="group border-b border-line last:border-b-0">
-              <summary className="flex min-h-12 items-center justify-between px-4 font-semibold group-open:text-brand">{named(c)}<span className="text-sm font-normal text-soft">{rows.filter((s) => picked.includes(s.id)).map(named).join(', ')}</span></summary>
+              <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 font-semibold group-open:text-brand [&::-webkit-details-marker]:hidden">{named(c)}<span className="ml-auto text-right text-sm font-normal text-soft"><span className="mr-2">{rows.filter((s) => picked.includes(s.id)).map(named).join(', ')}</span></span><ChevronDown size={18} className="shrink-0 text-accent group-open:rotate-180" aria-hidden /></summary>
               {rows.map((s) => { const on = picked.includes(s.id); return (
                 <button key={s.id} type="button" aria-pressed={on} disabled={!on && picked.length >= 6} onClick={() => { setPicked(on ? picked.filter((x) => x !== s.id) : [...picked, s.id]); setTime(null) }} className={cx('flex min-h-13 w-full items-center gap-3 border-t border-line px-4 py-2 text-left hover:bg-wash disabled:opacity-50', on && 'bg-wash')}>
                   <span className={cx('flex size-6 shrink-0 items-center justify-center rounded border', on ? 'border-brand bg-brand text-white' : 'border-rule text-accent')}>{on ? <Check size={16} aria-hidden /> : <Plus size={16} aria-hidden />}</span>

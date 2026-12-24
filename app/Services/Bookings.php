@@ -132,7 +132,14 @@ class Bookings
             // The price of the list follows the level of the person. A price somebody typed stays.
             $price = $item->price === $item->service->priceFor($item->length, $item->member->level ?? '') ? $item->service->priceFor($item->length, $next->level ?? '') : $item->price;
             DB::table('busy_slots')->where('booking_item_id', $item->id)->delete();
-            $item->update(['starts_at' => $start, 'member_id' => $next?->id, 'place_id' => $place === null ? $item->place_id : Place::findOrFail($place)->id, 'price' => $price]);
+            $seat = $place === null ? $item->place_id : Place::findOrFail($place)->id;
+            // Moved between people: another free chair will do when the old one is taken then. A chair that was pointed at stays.
+            if ($place === null && $seat !== null && $next !== null && $booking->holds()) {
+                $planner = new Planner(Branch::findOrFail($booking->branch_id), $start);
+                $ask = fn (?int $at): ?array => $planner->plan($start, [['service' => $item->service, 'member' => $next->id, 'gender' => null, 'place' => $at]], false);
+                $seat = $ask($seat) === null ? $ask(null)[0]['place']->id ?? $seat : $seat;
+            }
+            $item->update(['starts_at' => $start, 'member_id' => $next?->id, 'place_id' => $seat, 'price' => $price]);
             $booking->load('items');
             if ($booking->items->contains(fn (BookingItem $i) => ! $i->starts_at->isSameDay($start))) {
                 throw new Refused('ONE_DAY', 'একটি বুকিংয়ের সব সার্ভিস একই দিনে হতে হবে।', 'All services of a booking must be on the same day.');

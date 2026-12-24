@@ -88,7 +88,7 @@ function Form({ old }: { old?: Booking }) {
     <>
       <Bar title={old ? tr('বুকিং বদলান', 'Change the booking') : tr('নতুন বুকিং', 'New booking')} back="/" />
       <Body>
-        <div className="grid gap-x-9 desk:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="grid gap-x-9 grid-cols-1 desk:grid-cols-[minmax(0,1fr)_400px]">
           <div>
             <Part title={tr('সার্ভিস', 'Services')} extra={items.length > 0 && <span className="text-sm text-soft">{minutes(length)}{sum > 0 && ` · ${taka(sum)}`}</span>}>
               {items.length > 0 && (

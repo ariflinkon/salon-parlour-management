@@ -3,7 +3,7 @@ import { CalendarPlus, Check, MessageCircle, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { del, get, post } from '../lib/api'
-import { canDo, memberOf, serviceOf, useBoot, useRefresh, useWaiting, workers } from '../lib/boot'
+import { canDo, memberOf, serviceOf, useBoot, useRefresh, useWaiting, workers, itemName } from '../lib/boot'
 import { addDays, clock, dayLabel, num, phone, shortClock, today } from '../lib/format'
 import { named, tr } from '../lib/i18n'
 import { again, drop } from '../lib/offline'
@@ -37,7 +37,7 @@ export function Requests() {
                 <button type="button" onClick={() => setOpen(b.id)} className="text-left leading-snug hover:text-brand">
                   <p className="text-lg font-semibold">{dayLabel(b.day)}, {clock(b.starts_at)}</p>
                   <p>{b.customer?.name} · {phone(b.customer?.phone)}</p>
-                  <p className="text-sm text-soft">{b.items.map((i) => i.name + (i.member_id ? ` (${memberOf(boot, i.member_id)?.name})` : '')).join(', ')}</p>
+                  <p className="text-sm text-soft">{b.items.map((i) => itemName(boot, i) + (i.member_id ? ` (${memberOf(boot, i.member_id)?.name})` : '')).join(', ')}</p>
                   {b.note && <p className="mt-1 text-sm">{b.note}</p>}
                 </button>
                 {b.status === 'requested' ? <div className="flex gap-2">
@@ -76,7 +76,7 @@ export function Reminders() {
               {bookings.map((b) => (
                 <li key={b.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
                   <span className="w-24 font-semibold">{clock(b.starts_at)}</span>
-                  <button type="button" onClick={() => setOpen(b.id)} className="min-w-44 grow text-left leading-snug hover:text-brand"><span className="block font-medium">{b.customer?.name}</span><span className="block text-sm text-soft">{phone(b.customer?.phone) || tr('নম্বর নেই', 'No number')} · {b.items.map((i) => i.name).join(', ')}</span></button>
+                  <button type="button" onClick={() => setOpen(b.id)} className="min-w-44 grow text-left leading-snug hover:text-brand"><span className="block font-medium">{b.customer?.name}</span><span className="block text-sm text-soft">{phone(b.customer?.phone) || tr('নম্বর নেই', 'No number')} · {b.items.map((i) => itemName(boot, i)).join(', ')}</span></button>
                   {b.reminded_at && <Tag tone="ok">{tr('জানানো হয়েছে', 'Reminded')}</Tag>}
                   {boot.share && b.customer?.phone && <Button small look={b.reminded_at ? 'line' : 'main'} icon={MessageCircle} onClick={() => { share('reminder', b.customer!.phone, bookingText(boot, 'reminder', b)); void post(`bookings/${b.id}/reminded`).then(refresh) }}>{tr('WhatsApp-এ শেয়ার', 'Share on WhatsApp')}</Button>}
                 </li>

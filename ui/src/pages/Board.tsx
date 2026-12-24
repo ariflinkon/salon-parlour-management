@@ -3,7 +3,7 @@ import { Armchair, ChevronLeft, ChevronRight, CloudOff, Coffee, UsersRound } fro
 import { useEffect, useMemo, useRef, useState, type PointerEvent as Press } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { del, get, post } from '../lib/api'
-import { placeOf, useBoot, useRefresh, useWaiting, workers } from '../lib/boot'
+import { itemName, placeOf, useBoot, useRefresh, useWaiting, workers } from '../lib/boot'
 import { addDays, at, clock, dayLabel, hhmm, minutesNow, minutesOf, num, shortClock, today, weekday } from '../lib/format'
 import { tr } from '../lib/i18n'
 import { kept } from '../lib/offline'
@@ -162,8 +162,9 @@ function Grid({ data, by, onOpen }: { data: Day; by: 'member' | 'place'; onOpen:
     if (time === item.starts_at && place.member_id === item.member_id && place.place_id === item.place_id) return
     setMoving({ id: item.id, start: time, ...place })
     try {
-      await post(`booking-items/${item.id}/move`, { start: time, ...(by === 'member' ? { member_id: column } : { place_id: column }), version: booking.version })
-      say(tr(`${booking.customer?.name ?? 'বুকিং'}: ${clock(time)}, ${columns.find((c) => c.id === column)?.name}`, `${booking.customer?.name ?? 'Booking'}: ${clock(time)}, ${columns.find((c) => c.id === column)?.name}`))
+      const { booking: moved } = await post<{ booking: Booking }>(`booking-items/${item.id}/move`, { start: time, ...(by === 'member' ? { member_id: column } : { place_id: column }), version: booking.version })
+      const seat = moved.items.find((i) => i.id === item.id)?.place_id
+      say([booking.customer?.name ?? tr('বুকিং', 'Booking'), clock(time), columns.find((c) => c.id === column)?.name, by === 'member' && seat !== item.place_id && placeOf(boot, seat)?.name].filter(Boolean).join(' · '))
     } catch (e) {
       say((e as { text?: string }).text ?? tr('সরানো যায়নি।', 'It was not moved.'), 'bad')
     }
@@ -233,26 +234,27 @@ function Grid({ data, by, onOpen }: { data: Day; by: 'member' | 'place'; onOpen:
 const HourName = ({ h }: { h: number }) => { const [a, b] = clock(h).split(' '); return a && /[0-9০-৯]/.test(a) ? <>{a.split(':')[0]}<br />{b}</> : <><span className="font-semibold text-ink">{b!.split(':')[0]}টা</span><br />{a}</> }
 
 function Card({ item, booking, top, whole, inside, faded, onPress, onOpen, under }: { item: BookingItem; booking: Booking; top: number; whole: boolean; inside: boolean; faded: boolean; onPress: (e: Press<HTMLElement>) => void; onOpen: () => void; under?: string }) {
+  const boot = useBoot()
   const tone = toneOf[booking.status]
   const height = total(item) * PX
   const split = !whole && item.wait_min > 0
   const first = split ? item.work_min * PX : height
   const text = (
     <>
-      <span className="narrow block truncate text-sm leading-tight font-semibold text-ink">{first >= 40 ? booking.customer?.name ?? tr('নাম নেই', 'No name') : `${shortClock(item.starts_at)} ${booking.customer?.name ?? ''}`}</span>
-      {first >= 40 && <span className="narrow block truncate text-xs leading-tight text-ink/80">{item.name}</span>}
+      <span className={cx('narrow block truncate font-semibold text-ink', first < 20 ? '-mt-0.5 text-[0.7rem] leading-none' : 'text-sm leading-tight')}>{first >= 40 ? booking.customer?.name ?? tr('নাম নেই', 'No name') : `${shortClock(item.starts_at)} ${booking.customer?.name ?? ''}`}</span>
+      {first >= 40 && <span className="narrow block truncate text-xs leading-tight text-ink/80">{itemName(boot, item)}</span>}
       {first >= 62 && <span className="narrow block truncate text-xs leading-tight">{shortClock(item.starts_at)} · {statusWord(booking.status)}</span>}
       {first >= 82 && under && <span className="narrow block truncate text-xs leading-tight text-soft">{under}</span>}
     </>
   )
-  const label = `${booking.customer?.name ?? ''}, ${item.name}, ${clock(item.starts_at)}, ${statusWord(booking.status)}`
+  const label = `${booking.customer?.name ?? ''}, ${itemName(boot, item)}, ${clock(item.starts_at)}, ${statusWord(booking.status)}`
   const part = cx('absolute inset-x-0 border-l-4 text-left', LOOK[tone], booking.status === 'requested' && 'border border-l-4 border-dashed')
   return (
     <div className={cx('pointer-events-none absolute right-0.5', inside ? 'left-[24%] z-[3]' : 'left-0.5 z-[2]', faded && 'opacity-35')} style={{ top, height }}>
       <button type="button" aria-label={label} onPointerDown={onPress} onClick={onOpen} onContextMenu={(e) => e.preventDefault()} className={cx(part, 'pointer-events-auto top-0 flex cursor-grab flex-col justify-start overflow-hidden px-1.5 py-0.5 select-none hover:brightness-97')} style={{ height: first - 1.5 }}>{text}</button>
       {split && <>
         <div className={cx(part, 'hatch border-l-4 border-dotted bg-white/60')} style={{ top: first, height: item.wait_min * PX - 1 }}><span className="narrow block px-1.5 text-xs">{item.wait_min >= 20 && tr('অপেক্ষা', 'Setting')}</span></div>
-        {item.finish_min > 0 && <button type="button" tabIndex={-1} onClick={onOpen} className={cx(part, 'pointer-events-auto overflow-hidden px-1.5')} style={{ top: first + item.wait_min * PX, height: item.finish_min * PX - 1.5 }}><span className="narrow block truncate text-xs leading-tight font-semibold text-ink">{booking.customer?.name}</span></button>}
+        {item.finish_min > 0 && <button type="button" tabIndex={-1} onClick={onOpen} className={cx(part, 'pointer-events-auto overflow-hidden px-1.5')} style={{ top: first + item.wait_min * PX, height: item.finish_min * PX - 1.5 }}><span className={cx('narrow block truncate font-semibold text-ink', item.finish_min * PX < 20 ? 'text-[0.7rem] leading-none' : 'text-xs leading-tight')}>{booking.customer?.name}</span></button>}
       </>}
     </div>
   )

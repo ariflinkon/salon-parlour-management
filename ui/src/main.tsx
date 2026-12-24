@@ -36,7 +36,9 @@ const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'alwa
 
 function Salon() {
   const boot = useBootQuery()
-  useEffect(() => whenSignedOut(() => { void forget(); client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'boot' && q.queryKey[0] !== 'door' }); void client.resetQueries({ queryKey: ['boot'] }) }), [])
+  useEffect(() => whenSignedOut((path) => { void forget(); client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'boot' && q.queryKey[0] !== 'door' })
+    // The question of the start itself already leads to the door; asking it again would go round for ever.
+    if (path !== 'boot') void client.resetQueries({ queryKey: ['boot'] }) }), [])
   if (boot.error instanceof ApiError && boot.error.status === 401) return <Door />
   if (!boot.data) return boot.error ? <Failed error={boot.error} again={() => boot.refetch()} /> : <Loading />
   return <Inside boot={boot.data} />

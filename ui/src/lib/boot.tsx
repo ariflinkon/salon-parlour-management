@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { get, isOnline, onOnline } from './api'
-import { getLang, onLang } from './i18n'
+import { getLang, named, onLang } from './i18n'
 import { kept, onWaiting, send, startOutbox, waiting, whenSent } from './offline'
 import type { Boot, Member, Place, Service } from './types'
 
@@ -46,6 +46,8 @@ export const isBoss = (boot: Boot) => boot.me.role === 'owner' || boot.me.role =
 export const isOwner = (boot: Boot) => boot.me.role === 'owner'
 export const memberOf = (boot: Boot, id: number | null | undefined): Member | undefined => boot.members.find((m) => m.id === id)
 export const serviceOf = (boot: Boot, id: number | null | undefined): Service | undefined => boot.services.find((s) => s.id === id)
+/** A booking keeps the name of its day; in English the name of the list is shown if it has one. */
+export const itemName = (boot: Boot, i: { service_id: number | null; name: string }) => { const s = serviceOf(boot, i.service_id); return s ? named({ name: i.name, name_en: s.name_en }) : i.name }
 export const placeOf = (boot: Boot, id: number | null | undefined): Place | undefined => boot.places.find((p) => p.id === id)
 export const workers = (boot: Boot) => boot.members.filter((m) => m.is_active && m.takes_bookings)
 /** An empty list means the person does everything. */

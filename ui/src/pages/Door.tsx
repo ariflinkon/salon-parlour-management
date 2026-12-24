@@ -20,13 +20,13 @@ function Frame({ brand, children }: { brand: Brand; children: ReactNode }) {
   useBrandColours(brand)
   return (
     <BrandContext value={brand}>
-      <div className="grid min-h-dvh desk:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="flex flex-col justify-between bg-brand px-6 py-5 text-white desk:px-12 desk:py-10">
+      <div className="grid min-h-dvh max-desk:grid-rows-[auto_1fr] grid-cols-1 desk:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className="flex flex-col justify-between bg-brand px-5 py-3 text-white desk:px-12 desk:py-10">
           <div className="flex items-center justify-between"><Logo dark /><LangButton light /></div>
           <DayDrawing />
           <p className="hidden max-w-md text-lg text-white/85 desk:block">{tr('বুকিং, টোকেন, বিল আর দিনের হিসাব, এক জায়গায়।', 'Bookings, tokens, bills and the day sheet in one place.')}</p>
         </div>
-        <main className="flex items-center justify-center px-5 py-10"><div className="w-full max-w-md">{children}</div></main>
+        <main className="flex justify-center px-5 py-10 desk:items-center"><div className="w-full max-w-md">{children}</div></main>
       </div>
     </BrandContext>
   )
