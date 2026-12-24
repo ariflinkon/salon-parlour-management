@@ -114,7 +114,7 @@ class SheetController extends Controller
             $branches = Branch::pluck('name', 'id');
             foreach (StockMove::groupBy('branch_id', 'product_id')->selectRaw('branch_id, product_id, sum(qty) as qty, sum(cost) as cost')->orderBy('branch_id')->toBase()->get() as $r) {
                 $p = $products[$r->product_id];
-                yield [$branches[$r->branch_id], $p->name, $p->barcode, (string) ((int) $r->qty / 1000), $p->unit, self::money((int) $r->cost), self::money($p->price)];
+                yield [$branches[$r->branch_id], $p->name, $p->barcode, (string) ((int) $r->qty / 1000), $p->unit === 'piece' ? 'pcs' : $p->unit, self::money((int) $r->cost), self::money($p->price)];
             }
         })()];
     }
@@ -236,7 +236,7 @@ class SheetController extends Controller
             '', 'বিক্রি', 'sale' => 'sale', 'কাজে ব্যবহার', 'ব্যবহার', 'work' => 'work', 'দুটোই', 'both' => 'both', default => null,
         };
         $row['unit'] = match (mb_strtolower($row['unit'] ?? '')) {
-            '', 'pcs', 'পিস' => 'pcs', 'g', 'গ্রাম', 'gm' => 'g', 'ml', 'মিলি', 'মি.লি.' => 'ml', default => null,
+            '', 'pcs', 'piece', 'পিস', 'টি' => 'piece', 'g', 'গ্রাম', 'gm' => 'g', 'ml', 'মিলি', 'মি.লি.' => 'ml', default => null,
         };
         $row['pack'] = ($row['pack'] ?? '') === '' ? 1 : (int) $row['pack'];
         $row['price'] = self::poisha($row['price'] ?? '');

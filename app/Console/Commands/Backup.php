@@ -25,7 +25,7 @@ class Backup extends Command
         $path = $folder.'/salon-'.now()->format('Y-m-d-His').'.backup';
         $count = 0;
         // Everything as it was at one moment, also when somebody makes a bill meanwhile.
-        DB::getDriverName() === 'sqlite' || DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        DB::getDriverName() === 'sqlite' || DB::transactionLevel() > 0 || DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
         DB::transaction(function () use ($path, &$count): void {
             Vault::write($path, $this->lines($count));
         });

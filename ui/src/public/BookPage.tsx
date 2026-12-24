@@ -1,13 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, MapPin, Phone, Plus } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, get, post, problem, uuid } from '../lib/api'
-import { addDays, cleanPhone, clock, date, dayLabel, dayName, minutes, minutesOf, phone, shortClock, taka, today, weekday } from '../lib/format'
+import { addDays, cleanPhone, clock, date, dayLabel, dayName, minutes, minutesOf, percent, phone, shortClock, taka, today, weekday } from '../lib/format'
 import { named, tr } from '../lib/i18n'
-import type { Brand, Gender, Hours, Length, Method, Status } from '../lib/types'
+import type { Brand, Gender, Hours, Length, Method, OfferRule, Status } from '../lib/types'
 import { LENGTHS, lengthWord, methodWord } from '../lib/words'
 import { LangButton } from '../pages/Door'
+import { Photo } from '../parts/Photo'
+import { whenText } from '../lib/offer'
 import { BrandContext, useBrand, useBrandColours } from '../parts/brand'
 import { Area, Button, Choice, cx, Empty, Field, Input, Loaded, Money, Tag, useToast, useWork } from '../parts/ui'
 
@@ -18,6 +20,7 @@ interface Page {
   categories: { id: number; name: string; name_en: string | null }[]
   services: { id: number; category_id: number; name: string; name_en: string | null; minutes: number; by_length: boolean; price: [number, number] | null }[]
   people: { id: number; name: string; service_ids: number[] }[]
+  branch: number; branches: { id: number; name: string; address: string | null }[]; offers: OfferRule[]; gallery: { uuid: string; kind: 'before' | 'after'; service_id: number | null }[]
 }
 
 /** The page of a salon is the salon's: its logo and name are large, the product stands small at the foot. */
@@ -48,11 +51,25 @@ const priceOf = (p: [number, number] | null) => (p === null ? '' : p[0] === p[1]
 
 export default function BookPage() {
   const { slug } = useParams()
+  const [params, setParams] = useSearchParams()
+  const branch = params.get('branch')
   // The ticket inside says when the page was opened, so the page is not asked for again while somebody fills it in.
-  const page = useQuery({ queryKey: ['public', slug], queryFn: () => get<Page>(`public/${slug}`), staleTime: Infinity, refetchOnWindowFocus: false, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status === 404) })
+  const page = useQuery({ queryKey: ['public', slug, 'page', branch], queryFn: () => get<Page>(`public/${slug}`, { branch }), staleTime: Infinity, refetchOnWindowFocus: false, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status === 404) })
   if (page.error instanceof ApiError && page.error.status === 404) return <Missing />
-  return <Loaded query={page}>{(p) => <Frame salon={p.salon} brand={p.brand}><Form page={p} slug={slug!} reload={() => page.refetch()} /></Frame>}</Loaded>
+  return <Loaded query={page}>{(p) => <Frame salon={p.salon} brand={p.brand}>{p.branches.length > 1 && <Branches page={p} onPick={(id) => setParams({ branch: String(id) }, { replace: true })} />}<Form key={p.branch} page={p} slug={slug!} reload={() => page.refetch()} /></Frame>}</Loaded>
 }
+
+const Branches = ({ page, onPick }: { page: Page; onPick: (id: number) => void }) => (
+  <section className="mb-8"><h2 className="mb-2 text-xl">{tr('কোন শাখায় আসবেন', 'Which branch')}</h2><div role="radiogroup" aria-label={tr('শাখা', 'Branches')} className="divide-y divide-line border-y border-rule bg-white">{page.branches.map((b) => { const on = b.id === page.branch; return <button key={b.id} type="button" role="radio" aria-checked={on} onClick={() => onPick(b.id)} className={cx('flex min-h-13 w-full items-center gap-3 px-4 py-2 text-left hover:bg-wash', on && 'bg-wash')}><span className={cx('size-5 shrink-0 rounded-full border-2', on ? 'border-brand bg-brand ring-3 ring-white ring-inset' : 'border-rule')} aria-hidden /><span className="leading-snug"><span className="font-semibold">{b.name}</span>{b.address && <span className="block text-sm text-soft">{b.address}</span>}</span></button> })}</div></section>
+)
+/** What the salon offers now, in its own words and with the exact conditions. */
+const Offers = ({ page }: { page: Page }) => (
+  <section className="mb-9"><h2 className="mb-2 text-xl">{tr('এখনকার অফার', 'Offers')}</h2><ul className="divide-y divide-line border-y border-line bg-white">{page.offers.map((o, n) => <li key={n} className="flex items-baseline gap-4 px-4 py-2.5"><span className="narrow w-18 shrink-0 text-xl font-bold text-accent">{o.percent ? percent(o.percent) : taka(o.amount!)}</span><span className="leading-snug"><span className="font-semibold">{o.name}</span><span className="block text-sm text-soft">{[o.min_total > 0 && tr(`${taka(o.min_total)} বা বেশি বিলে`, `on ${taka(o.min_total)} or more`), o.service_ids?.map((id) => page.services.find((s) => s.id === id)).filter((s) => !!s).map((s) => named(s)).join(', '), o.who === 'birthday' ? tr('জন্মদিনের আগে-পরে ৭ দিন', 'within 7 days of your birthday') : o.who === 'new' && tr('প্রথমবার এলে', 'on your first visit'), whenText(o)].filter(Boolean).join(' · ') || tr('সব সার্ভিসে', 'on every service')}</span></span></li>)}</ul></section>
+)
+/** Real work of this salon: only pictures whose owner allowed it. */
+const Gallery = ({ page, slug }: { page: Page; slug: string }) => (
+  <section className="mb-9"><h2 className="mb-2 text-xl">{tr('আমাদের কাজ', 'Our work')}</h2><ul className="scroll-thin -mx-5 flex gap-3 overflow-x-auto px-5 pb-2">{page.gallery.map((p) => { const s = page.services.find((x) => x.id === p.service_id); const word = p.kind === 'before' ? tr('আগে', 'Before') : tr('পরে', 'After'); return <li key={p.uuid} className="w-36 shrink-0"><Photo path={`public/${slug}/gallery/${p.uuid}`} alt={[word, s && named(s)].filter(Boolean).join(', ')} className="aspect-[3/4] w-full object-cover" /><p className="mt-1 text-sm leading-snug"><span className="font-semibold">{word}</span>{s && <span className="text-soft"> {named(s)}</span>}</p></li> })}</ul></section>
+)
 
 const Step = ({ n, title, children, extra }: { n: string; title: string; children: ReactNode; extra?: ReactNode }) => <section className="mb-9"><h2 className="mb-3 flex items-baseline gap-3 text-xl"><span className="narrow font-bold text-accent">{n}</span>{title}<span className="ml-auto text-sm font-normal text-soft">{extra}</span></h2>{children}</section>
 
@@ -72,7 +89,7 @@ function Form({ page, slug, reload }: { page: Page; slug: string; reload: () => 
   const services = picked.map((id) => page.services.find((s) => s.id === id)!)
   const people = page.people.filter((p) => picked.every((id) => !p.service_ids.length || p.service_ids.includes(id)))
   const chosen = people.some((p) => p.id === member) ? member : null
-  const times = useQuery({ queryKey: ['public', slug, 'times', day, picked, chosen, gender], queryFn: () => get<{ times: string[] }>(`public/${slug}/times`, { day, services: picked, member_id: chosen, gender: chosen ? null : gender }), enabled: picked.length > 0 && page.takes })
+  const times = useQuery({ queryKey: ['public', slug, 'times', page.branch, day, picked, chosen, gender], queryFn: () => get<{ times: string[] }>(`public/${slug}/times`, { branch: page.branch, day, services: picked, member_id: chosen, gender: chosen ? null : gender }), enabled: picked.length > 0 && page.takes })
   const days = useMemo(() => Array.from({ length: Math.min(page.days, 90) + 1 }, (_, n) => addDays(today(), n)).filter((d) => page.hours[weekday(d)] && !page.closed_dates.includes(d)), [page])
   const free = times.data?.times ?? []
   const groups = ([[tr('সকাল', 'Morning'), 0, 720], [tr('দুপুর ও বিকাল', 'Afternoon'), 720, 1080], [tr('সন্ধ্যা', 'Evening'), 1080, 1440]] as const).map(([name, a, b]) => ({ name, rows: free.filter((t) => { const m = minutesOf('0000-00-00T' + t); return m >= a && m < b }) })).filter((g) => g.rows.length)
@@ -85,7 +102,7 @@ function Form({ page, slug, reload }: { page: Page; slug: string; reload: () => 
     setBusy(true)
     setError('')
     try {
-      const { code } = await post<{ code: string }>(`public/${slug}/requests`, { uuid: key, ticket: page.ticket, name: who.name.trim(), phone: cleanPhone(who.phone), note: who.note.trim() || null, website: who.website, start: `${day}T${picks}`, services: picked, length: byLength ? length : null, member_id: chosen, gender: chosen ? null : gender })
+      const { code } = await post<{ code: string }>(`public/${slug}/requests`, { branch: page.branch, uuid: key, ticket: page.ticket, name: who.name.trim(), phone: cleanPhone(who.phone), note: who.note.trim() || null, website: who.website, start: `${day}T${picks}`, services: picked, length: byLength ? length : null, member_id: chosen, gender: chosen ? null : gender })
       navigate(`/b/${slug}/${code}`)
     } catch (e) {
       setError(problem(e))
@@ -99,6 +116,8 @@ function Form({ page, slug, reload }: { page: Page; slug: string; reload: () => 
   return (
     <>
       {page.salon.note && <p className="mb-7 border-l-4 border-accent bg-white px-4 py-2.5 whitespace-pre-line">{page.salon.note}</p>}
+      {page.offers.length > 0 && <Offers page={page} />}
+      {page.gallery.length > 0 && <Gallery page={page} slug={slug} />}
       <Step n={tr('১', '1')} title={tr('কী করাতে চান', 'What would you like')} extra={services.length > 0 && minutes(services.reduce((n, s) => n + s.minutes, 0))}>
         <div className="border-y border-rule bg-white">
           {page.categories.map((c, n) => { const rows = page.services.filter((s) => s.category_id === c.id); return (

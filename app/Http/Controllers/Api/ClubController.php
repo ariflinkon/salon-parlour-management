@@ -82,7 +82,7 @@ class ClubController extends Controller
         $member = Club::membership($customer, $day);
 
         return response()->json(['wallet' => [
-            'advance' => $customer->advance(), 'points' => $customer->points(), 'member' => $member ? ['name' => $member->name, 'discount' => $member->discount, 'products_too' => $member->products_too, 'ends_on' => $member->ends_on->format('Y-m-d')] : null,
+            'advance' => $customer->advance(), 'due' => $customer->bills()->with('payments', 'refunds')->where('status', 'issued')->get()->sum(fn ($bill): int => $bill->due()), 'points' => $customer->points(), 'member' => $member ? ['name' => $member->name, 'discount' => $member->discount, 'products_too' => $member->products_too, 'ends_on' => $member->ends_on->format('Y-m-d')] : null,
             'passes' => Pass::with('items.service', 'moves')->where(['customer_id' => $customer->id, 'kind' => 'pass', 'status' => 'live'])->orderBy('ends_on')->get()->filter(fn (Pass $p): bool => $p->isGood($day))->map(self::pass(...))->values()->all(),
             'birthday' => $customer->hasBirthday($day), 'new' => ! $customer->bills()->where('status', 'issued')->exists(), 'allergy' => $customer->care['allergy'] ?? null,
         ]]);

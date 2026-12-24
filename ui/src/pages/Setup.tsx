@@ -66,7 +66,7 @@ function ServiceEdit({ old, onClose }: { old?: Service; onClose: () => void }) {
   const boot = useBoot()
   const refresh = useRefresh()
   const [busy, work] = useWork()
-  const [s, setS] = useState<Omit<Service, 'id' | 'sort'>>(() => old ?? { category_id: boot.categories[0]?.id ?? 0, name: '', name_en: '', work_min: 30, wait_min: 0, finish_min: 0, place: 'chair', price: null, price_by: 'one', is_online: true, is_active: true, prices: [] })
+  const [s, setS] = useState<Omit<Service, 'id' | 'sort'>>(() => old ?? { category_id: boot.categories[0]?.id ?? 0, name: '', name_en: '', work_min: 30, wait_min: 0, finish_min: 0, place: 'chair', price: null, price_by: 'one', is_online: true, is_active: true, prices: [], again_days: null, patch_test: false })
   const [category, setCategory] = useState('')
   const set = (c: Partial<typeof s>) => setS((x) => ({ ...x, ...c }))
   const cell = (length: Length | '', level: Level | '') => s.prices.find((p) => p.length === length && p.level === level)?.price ?? null
@@ -100,6 +100,8 @@ function ServiceEdit({ old, onClose }: { old?: Service; onClose: () => void }) {
             <tbody>{lengths.map((h) => <tr key={h}><th className="pr-2 text-left font-medium">{h ? lengthWord(h) : ''}</th>{levels.map((l) => <td key={l} className="min-w-24 p-0.5"><Money aria-label={[h && lengthWord(h), l && levelWord(l)].filter(Boolean).join(', ')} value={cell(h, l)} onChange={(p) => setCell(h, l, p)} /></td>)}</tr>)}</tbody></table></div>
         )}
         {old && <Link to={`/stock?tab=recipes&service=${old.id}`} className="inline-flex min-h-9 items-center font-medium text-brand underline underline-offset-2">{tr('এই কাজে কোন পণ্য কত লাগে লিখুন', 'Say what this service takes')}</Link>}
+        <Field label={tr('কত দিন পর আবার করার সময় হয় (না দিলেও চলে)', 'Days until it is time again (optional)')} hint={tr('যেমন ফেসিয়াল ৩০, রুট টাচ-আপ ৪৫। দিলে সময় হলে কাস্টমার "আবার ডাকুন" তালিকায় আসবেন।', 'For example 30 for a facial, 45 for a root touch-up. When it is time the customer stands on the list "Invite again".')}><Whole value={s.again_days} onChange={(again_days) => set({ again_days: again_days || null })} /></Field>
+        <Check checked={s.patch_test} onChange={(patch_test) => set({ patch_test })} hint={tr('স্টাফ কাজের আগে দেখবেন টেস্ট করা আছে কি না।', 'Staff see before the work whether it was tested.')}>{tr('আগে ত্বকে প্যাচ টেস্ট লাগে', 'Needs a patch test first')}</Check>
         <div><Check checked={s.is_online} onChange={(is_online) => set({ is_online })}>{tr('অনলাইন বুকিং পেজে দেখান', 'Show on the booking page')}</Check><Check checked={s.is_active} onChange={(is_active) => set({ is_active })} hint={tr('বন্ধ করলে নতুন বুকিং ও বিলে আসবে না, পুরনো হিসাব থাকবে।', 'Off means not in new bookings and bills; old records stay.')}>{tr('সার্ভিসটি চালু আছে', 'The service is offered')}</Check></div>
       </div>
     </Sheet>

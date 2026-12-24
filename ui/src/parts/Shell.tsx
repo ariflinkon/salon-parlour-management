@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Armchair, BellRing, CalendarCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Crown, FolderCheck, Gem, HandCoins, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, Star, UserRoundPlus, UsersRound, Wallet, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
+import { Armchair, BadgePercent, BellRing, Building2, Calculator, CalendarCheck, ChartNoAxesCombined, Images, NotebookPen, ShieldAlert, UserRoundCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Crown, FolderCheck, Gem, HandCoins, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, Star, UserRoundPlus, UsersRound, Wallet, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { get, post } from '../lib/api'
@@ -9,6 +9,7 @@ import { getLang, setLang, tr } from '../lib/i18n'
 import { forget } from '../lib/offline'
 import type { Boot, Booking } from '../lib/types'
 import { roleWord } from '../lib/words'
+import { useEnter } from './branch'
 import { Logo } from './Mark'
 import { Button, cx, Sheet, useWork } from './ui'
 
@@ -32,7 +33,15 @@ function pages(boot: Boot, requests: number): Page[][] {
     [
       { to: '/bills', icon: ReceiptText, name: tr('বিল ও বকেয়া', 'Bills and dues') },
       { to: '/day', icon: WalletCards, name: tr('দিনের হিসাব', 'Day sheet') },
+      { to: '/cash', icon: Calculator, name: tr('ক্যাশ মেলানো', 'Cash count') },
+      ...(isBoss(boot) ? [{ to: '/expenses', icon: NotebookPen, name: tr('খরচ ও চেক', 'Expenses, cheques'), badge: boot.alerts.cheques }] : []),
+      ...(paysStaff(boot) ? [{ to: '/profit', icon: ChartNoAxesCombined, name: tr('লাভের হিসাব', 'Profit') }] : []),
+    ],
+    [
       { to: '/customers', icon: UsersRound, name: tr('কাস্টমার', 'Customers') },
+      { to: '/comeback', icon: UserRoundCheck, name: tr('আবার ডাকুন', 'Ask them back') },
+      ...(isBoss(boot) ? [{ to: '/club', icon: BadgePercent, name: tr('প্যাকেজ ও অফার', 'Packages and offers') }] : []),
+      { to: '/gallery', icon: Images, name: tr('প্রচারের গ্যালারি', 'Promotion gallery') },
       { to: '/rentals', icon: Crown, name: tr('গয়না ও ড্রেস ভাড়া', 'Rentals'), badge: boot.alerts.rentals },
     ],
     [
@@ -50,9 +59,20 @@ function pages(boot: Boot, requests: number): Page[][] {
       { to: '/people', icon: IdCard, name: tr('কর্মচারী', 'Staff') },
       { to: '/places', icon: Armchair, name: tr('চেয়ার ও রুম', 'Chairs and rooms') },
       ...(boot.bridal ? [{ to: '/bridal-setup', icon: ListChecks, name: tr('ব্রাইডাল ও হোম সেটআপ', 'Bridal and home setup') }] : []),
-      ...(isOwner(boot) ? [{ to: '/settings', icon: Settings, name: tr('সেটিংস', 'Settings') }] : []),
+      ...(isOwner(boot) ? [{ to: '/branches', icon: Building2, name: tr('শাখা ও বদলি', 'Branches') }, { to: '/notices', icon: ShieldAlert, name: tr('সতর্কতা', 'Notices'), badge: boot.alerts.notices }, { to: '/settings', icon: Settings, name: tr('সেটিংস', 'Settings') }] : []),
     ] : [],
   ]
+}
+/** The owner goes from one branch to another here; for everybody else there is only their own. */
+function BranchPick() {
+  const boot = useBoot()
+  const [busy, enter] = useEnter()
+  const open = boot.branches.filter((b) => b.is_active)
+  if (open.length < 2) return null
+  return (
+    <div className="relative mx-5 my-1"><Building2 size={17} aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2" />
+      <select aria-label={tr('কোন শাখা দেখছেন', 'Which branch')} disabled={busy} value={boot.branch.id} onChange={(e) => { const b = open.find((x) => x.id === +e.target.value); if (b) void enter(b) }} className="min-h-10 w-full rounded border border-white/35 bg-brand pr-2 pl-8 text-white">{open.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
+  )
 }
 export const quickActions = (boot: Boot) => [
   { to: '/bookings/new', icon: CalendarPlus, name: tr('নতুন বুকিং', 'New booking') },
@@ -103,6 +123,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const foot = (folded: boolean) => (
     <div className={cx('border-t border-white/15 py-2 text-[15.5px] text-white/85', folded && 'text-center')}>
       {!folded && <p className="px-5 py-1 leading-tight"><span className="block font-semibold text-white">{boot.me.name}</span><span className="text-xs text-white/70">{roleWord(boot.me.role)} · {boot.salon.name}</span></p>}
+      {!folded && <BranchPick />}
       {[{ icon: Languages, name: getLang() === 'bn' ? 'English' : 'বাংলা', go: () => setLang(getLang() === 'bn' ? 'en' : 'bn') }, { icon: LogOut, name: tr('বের হন', 'Sign out'), go: leave }].map(({ icon: Icon, name, go }) => (
         <button key={name} type="button" onClick={go} disabled={busy} title={folded ? name : undefined} aria-label={name} className={cx('flex min-h-10 w-full items-center gap-3 hover:bg-white/10 hover:text-white', folded ? 'justify-center' : 'px-5')}>
           <Icon size={20} strokeWidth={1.8} aria-hidden />{!folded && name}

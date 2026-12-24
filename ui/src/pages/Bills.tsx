@@ -1,15 +1,16 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Banknote, MessageCircle, RotateCcw, Search, Star, Trash2 } from 'lucide-react'
+import { Banknote, Gift, MessageCircle, Printer, RotateCcw, Search, Star, Trash2 } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { get, post, uuid } from '../lib/api'
 import { isBoss, useBoot, useRefresh, useWaiting, workers } from '../lib/boot'
 import { amount, clock, date, latin, num, phone, taka, today } from '../lib/format'
 import { tr } from '../lib/i18n'
-import { billText, rateText, share } from '../lib/share'
-import type { Bill, BillHead, BillLine, Method } from '../lib/types'
+import { billText, giftText, rateText, share } from '../lib/share'
+import type { Bill, BillHead, BillLine, GiftCard, Method } from '../lib/types'
 import { METHODS, methodWord } from '../lib/words'
-import { ReceiptPrint } from '../parts/Receipt'
+import { GiftPaper, ReceiptPrint, usePrint } from '../parts/Receipt'
 import { Bar, Body } from '../parts/Shell'
 import { StarPick, Stars } from '../parts/Stars'
 import { LineUses } from '../parts/Uses'
@@ -96,10 +97,12 @@ export function BillView() {
                     {i.redos?.map((r, n) => <p key={n} className="text-sm text-wait">{tr(`${date(r.day)} আবার করেছেন ${r.by}: ${r.reason}`, `Done again on ${date(r.day)} by ${r.by}: ${r.reason}`)}</p>)}
                     {!!i.uses?.length && <p className="text-sm text-soft">{tr('লেগেছে', 'Used')}: {i.uses.map((u) => `${u.name} ${amount(u.used, u.unit)}`).join(', ')}{isBoss(boot) && ` (${taka(i.uses.reduce((n, u) => n + (u.cost ?? 0), 0))})`}</p>}
                     {b.status === 'issued' && i.kind === 'service' && boot.products.some((p) => p.purpose !== 'sale') && <button type="button" onClick={() => setUses(i)} className="mr-4 min-h-8 text-sm font-medium text-brand underline underline-offset-2">{i.uses?.length ? tr('পণ্যের পরিমাণ ঠিক করুন', 'Correct what it took') : tr('কী পণ্য লেগেছে লিখুন', 'Say what it took')}</button>}
-                    {isBoss(boot) && b.status === 'issued' && i.kind === 'service' && <button type="button" onClick={() => setRedo(i)} className="min-h-8 text-sm font-medium text-brand underline underline-offset-2">{tr('আবার করতে হয়েছে', 'Had to be done again')}</button>}</div><span className="font-medium">{taka(i.unit_price * i.qty)}</span></li>
+                    {isBoss(boot) && b.status === 'issued' && i.kind === 'service' && <button type="button" onClick={() => setRedo(i)} className="min-h-8 text-sm font-medium text-brand underline underline-offset-2">{tr('আবার করতে হয়েছে', 'Had to be done again')}</button>}</div><span className="shrink-0 text-right font-medium">{taka(i.unit_price * i.qty)}{i.by_pass && <span className="block text-sm font-normal text-ok">{tr('প্যাকেজ থেকে', 'From the package')}</span>}</span></li>
                 ))}</ul>
                 <Rows className="border-t-0">
-                  {b.discount > 0 && <Row label={<>{tr('ছাড়', 'Discount')}{b.discount_reason && ` (${b.discount_reason})`}</>}>−{taka(b.discount)}</Row>}
+                  {b.offers.map((o) => <Row key={o.kind} label={o.kind === 'points' ? tr(`${num(o.amount / 100)} পয়েন্ট`, `${o.amount / 100} points`) : o.name}>−{taka(o.amount)}</Row>)}
+                  {b.discount > b.offers.reduce((n, o) => n + o.amount, 0) && <Row label={<>{tr('ছাড়', 'Discount')}{b.discount_reason && ` (${b.discount_reason})`}</>}>−{taka(b.discount - b.offers.reduce((n, o) => n + o.amount, 0))}</Row>}
+                  {!!b.vat && <Row label={b.added ? 'VAT' : tr('দামের ভেতরে VAT', 'VAT in the prices')}>{taka(b.vat)}</Row>}
                   <Row strong label={tr('সর্বমোট', 'Total')}>{taka(b.total)}</Row>
                   {b.tip_lines.map((t) => <Row key={t.member_id} label={tr(`টিপস, ${t.name}`, `Tip, ${t.name}`)}>{taka(t.amount)}</Row>)}
                   {b.refunded > 0 && <Row label={tr('ফেরত', 'Refunded')}>{taka(b.refunded)}</Row>}
@@ -107,6 +110,7 @@ export function BillView() {
                 </Rows>
                 {b.rating?.comment && <p className="mt-3 border-l-4 border-accent bg-white px-4 py-2 whitespace-pre-line">{b.rating.comment}<span className="block text-sm text-soft">{tr('কাস্টমারের মতামত', 'From the customer')}, {date(b.rating.at.slice(0, 10))}</span></p>}
               </Part>
+              {b.cards.length > 0 && <Part title={tr('গিফট কার্ড', 'Gift cards')}><ul className="divide-y divide-line border-y border-line bg-white">{b.cards.map((c) => <CardRow key={c.id} card={c} />)}</ul></Part>}
               <Part title={tr('টাকার লেনদেন', 'Payments')}>
                 {b.payments.length ? <ul className="divide-y divide-line border-y border-line bg-white">{b.payments.map((p) => <li key={p.id} className="flex justify-between gap-3 px-4 py-2"><span>{methodWord(p.method)}{p.trx && <span className="text-sm text-soft"> {p.trx}</span>}<span className="block text-sm text-soft">{{ bill: tr('বিলের সময়', 'With the bill'), due: tr('বকেয়া পরিশোধ', 'Due paid'), tip: tr('টিপস', 'Tip'), refund: tr('ফেরত', 'Refund'), void: tr('বিল বাতিল', 'Void'), advance: tr('অগ্রিম', 'Advance') }[p.kind]}, {date(p.at.slice(0, 10))} {clock(p.at)}</span></span><span className={cx('font-medium', p.amount < 0 && 'text-bad')}>{taka(p.amount)}</span></li>)}</ul> : <Empty title={tr('এখনো টাকা দেওয়া হয়নি', 'Nothing was paid yet')} />}
               </Part>
@@ -122,6 +126,20 @@ export function BillView() {
         )}</Loaded>
       </Body>
     </>
+  )
+}
+
+function CardRow({ card: c }: { card: GiftCard }) {
+  const boot = useBoot()
+  const [place, print] = usePrint()
+  const [now, setNow] = useState(false)
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+      <Gift size={20} className="text-accent" aria-hidden />
+      <span className="grow leading-snug"><span className="font-bold tracking-wider select-all">{c.code}</span>{c.to_name && ` · ${c.to_name}`}<span className="block text-sm text-soft">{tr(`${taka(c.value)}, বাকি ${taka(c.left)}`, `${taka(c.value)}, ${taka(c.left)} left`)}{c.ends_on && tr(`, মেয়াদ ${date(c.ends_on, true)}`, `, until ${date(c.ends_on, true)}`)}</span></span>
+      {c.status === 'live' ? <><Button small icon={Printer} onClick={() => { setNow(true); setTimeout(() => { print('A6 landscape'); setNow(false) }, 200) }}>{tr('কার্ড ছাপুন', 'Print the card')}</Button>{boot.share && <Button small icon={MessageCircle} onClick={() => share('gift', null, giftText(boot, c))}>{tr('WhatsApp-এ দিন', 'Send on WhatsApp')}</Button>}</> : <Tag tone="plain">{tr('শেষ', 'Ended')}</Tag>}
+      {now && createPortal(<GiftPaper card={c} />, place)}
+    </li>
   )
 }
 
@@ -186,7 +204,8 @@ function Refund({ bill, onClose }: { bill: Bill; onClose: () => void }) {
   const [rows, setRows] = useState<Record<number, { amount: number | null; qty: number | null; restock: boolean }>>({})
   const [method, setMethod] = useState<Method>('cash')
   const [reason, setReason] = useState('')
-  const lines = bill.items.map((i) => ({ i, left: i.total - i.refunded, row: rows[i.id] }))
+  // What is paid before the service goes back from the page of the customer, with what is left of it.
+  const lines = bill.items.filter((i) => !i.by_pass && !['pass', 'member', 'gift'].includes(i.kind)).map((i) => ({ i, left: i.total + (i.added ?? 0) - i.refunded, row: rows[i.id] }))
   const total = lines.reduce((n, l) => n + (l.row?.amount ?? 0), 0)
   const bad = lines.some((l) => (l.row?.amount ?? 0) > l.left)
   return (
@@ -203,7 +222,7 @@ function Refund({ bill, onClose }: { bill: Bill; onClose: () => void }) {
             <div key={i.id} className="border-y border-line bg-white px-4 py-3">
               <div className="flex items-center justify-between gap-3"><span className="font-medium">{i.name}</span><span className="text-sm text-soft">{tr(`সর্বোচ্চ ${taka(left)}`, `At most ${taka(left)}`)}</span></div>
               {left > 0 && <div className="mt-2 grid grid-cols-2 gap-3"><Field label={tr('ফেরত টাকা', 'Amount')} error={(now.amount ?? 0) > left ? tr('এত ফেরত হবে না', 'Too much') : undefined}><Money value={now.amount} onChange={(amount) => set({ amount })} /></Field>
-                {i.kind === 'product' && <Field label={tr('কয়টি ফেরত এল', 'Pieces back')}><Whole value={now.qty} onChange={(qty) => set({ qty, ...(qty && { amount: Math.min(left, Math.round((i.total / i.qty) * qty)) }) })} /></Field>}</div>}
+                {i.kind === 'product' && <Field label={tr('কয়টি ফেরত এল', 'Pieces back')}><Whole value={now.qty} onChange={(qty) => set({ qty, ...(qty && { amount: Math.min(left, Math.round(((i.total + (i.added ?? 0)) / i.qty) * qty)) }) })} /></Field>}</div>}
               {i.kind === 'product' && !!now.qty && <Check checked={now.restock} onChange={(restock) => set({ restock })}>{tr('স্টকে ফিরিয়ে রাখুন', 'Put it back into stock')}</Check>}
             </div>
           )

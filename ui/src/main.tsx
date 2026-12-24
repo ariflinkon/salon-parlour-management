@@ -11,7 +11,7 @@ import Board from './pages/Board'
 import BookingForm from './pages/BookingForm'
 import BillNew from './pages/BillNew'
 import { Bills, BillView, OutboxBill } from './pages/Bills'
-import { CustomerPage, Customers } from './pages/Customers'
+import { Customers } from './pages/Customers'
 import DayPage from './pages/DayPage'
 import Door, { Join } from './pages/Door'
 import { Outbox, Reminders, Requests, Waitlist } from './pages/Lists'
@@ -49,6 +49,15 @@ const PayMember = lazy(() => import('./pages/Pay').then((m) => ({ default: m.Pay
 const QualityPage = lazy(() => import('./pages/Quality'))
 const MyPay = lazy(() => import('./pages/MyPay'))
 const RatePage = lazy(() => import('./public/RatePage'))
+const CustomerPage = lazy(() => import('./pages/Customer'))
+const Gallery = lazy(() => import('./pages/Customer').then((m) => ({ default: m.Gallery })))
+const Comeback = lazy(() => import('./pages/Comeback'))
+const Club = lazy(() => import('./pages/Club'))
+const Cash = lazy(() => import('./pages/Cash'))
+const Expenses = lazy(() => import('./pages/Expenses'))
+const Profit = lazy(() => import('./pages/Profit'))
+const Branches = lazy(() => import('./pages/Branches'))
+const Notices = lazy(() => import('./pages/Notices'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 
 // "always": without internet a question is asked too, and answered from what was kept.
@@ -89,6 +98,9 @@ function Inside({ boot }: { boot: Boot }) {
                   <Route path="day" element={<DayPage />} />
                   <Route path="customers" element={<Customers />} />
                   <Route path="customers/:id" element={<CustomerPage />} />
+                  <Route path="comeback" element={<Comeback />} />
+                  <Route path="gallery" element={<Gallery />} />
+                  <Route path="cash" element={<Cash />} />
                   <Route path="rentals" element={<Rentals />} />
                   <Route path="rentals/:id" element={<RentalView />} />
                   {(boot.bridal || boot.bridal_files) && <><Route path="bridal" element={<BridalList />} /><Route path="bridal/new" element={<BridalForm />} /><Route path="bridal/:id" element={<BridalView />} /><Route path="bridal/:id/edit" element={<BridalForm />} /><Route path="visits" element={<Visits />} /></>}
@@ -96,9 +108,10 @@ function Inside({ boot }: { boot: Boot }) {
                   {isBoss(boot) && <><Route path="services" element={<Services />} /><Route path="people" element={<People />} /><Route path="places" element={<Places />} /></>}
                   {isBoss(boot) && <><Route path="stock" element={<StockPage />} /><Route path="stock/:id" element={<GoodPage />} /><Route path="purchases/new" element={<PurchaseNew />} /><Route path="purchases/:id" element={<PurchaseView />} /><Route path="suppliers/:id" element={<SupplierPage />} /><Route path="papers" element={<Papers />} /><Route path="inspection" element={<InspectionPage />} /></>}
                   {isBoss(boot) && <><Route path="duty" element={<DutyPage />} /><Route path="quality" element={<QualityPage />} /></>}
-                  {paysStaff(boot) && <><Route path="pay" element={<PayList />} /><Route path="pay/:id" element={<PayMember />} /></>}
+                  {paysStaff(boot) && <><Route path="pay" element={<PayList />} /><Route path="pay/:id" element={<PayMember />} /><Route path="profit" element={<Profit />} /></>}
+                  {isBoss(boot) && <><Route path="club" element={<Club />} /><Route path="expenses" element={<Expenses />} /></>}
                   {!isOwner(boot) && <Route path="my" element={<MyPay />} />}
-                  {isOwner(boot) && <Route path="settings" element={<SettingsPage />} />}
+                  {isOwner(boot) && <><Route path="settings" element={<SettingsPage />} /><Route path="branches" element={<Branches />} /><Route path="notices" element={<Notices />} /></>}
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               ) : <Routes><Route index element={<MyDay />} /><Route path="my" element={<MyPay />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>}

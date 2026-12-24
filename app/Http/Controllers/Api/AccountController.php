@@ -38,6 +38,7 @@ class AccountController extends Controller
         $last = Closing::with('maker')->where('branch_id', $branch)->orderByDesc('id')->limit(Tenant::member()->role === 'reception' ? 1 : 60)->get();
 
         return response()->json(['expected' => Accounts::balance($branch), 'closings' => $last->map(self::closing(...))->all(),
+            'kinds' => ExpenseKind::where('is_active', true)->orderBy('sort')->orderBy('id')->get(['id', 'name', 'name_en']),
             'partners' => Tenant::member()->role === 'owner' ? Partner::where('is_active', true)->orderBy('name')->get(['id', 'name']) : []]);
     }
 

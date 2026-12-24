@@ -4,6 +4,7 @@ import QRCode from 'qrcode'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { BASE, del, get, post, put } from '../lib/api'
+import { DataTab } from './Data'
 import { useBoot, useRefresh } from '../lib/boot'
 import { cleanPhone, clock, date, latin, num, phone, today } from '../lib/format'
 import { tr } from '../lib/i18n'
@@ -11,7 +12,7 @@ import { HoursEdit, hoursRight } from '../parts/HoursEdit'
 import { Bar, Body } from '../parts/Shell'
 import { Area, Ask, Button, Check, Choice, Empty, Field, Input, Loaded, Money, Part, Row, Rows, Select, Sheet, Tabs, useToast, useWork, Whole } from '../parts/ui'
 
-const TABS = () => [['salon', tr('পার্লার', 'Salon')], ['hours', tr('সময়সূচি', 'Hours')], ['online', tr('অনলাইন বুকিং', 'Online booking')], ['bill', tr('বিল ও রসিদ', 'Bills')], ['staff', tr('কর্মচারী', 'Staff')], ['stock', tr('স্টক', 'Stock')], ['devices', tr('ডিভাইস ও টিভি', 'Devices and TV')], ['log', tr('কাজের রেকর্ড', 'Record')]] as const
+const TABS = () => [['salon', tr('পার্লার', 'Salon')], ['hours', tr('সময়সূচি', 'Hours')], ['online', tr('অনলাইন বুকিং', 'Online booking')], ['bill', tr('বিল ও রসিদ', 'Bills')], ['club', tr('পয়েন্ট ও গিফট', 'Points and gifts')], ['staff', tr('কর্মচারী', 'Staff')], ['stock', tr('স্টক', 'Stock')], ['alerts', tr('সতর্কতা', 'Notices')], ['data', 'Excel'], ['devices', tr('ডিভাইস ও টিভি', 'Devices and TV')], ['log', tr('কাজের রেকর্ড', 'Record')]] as const
 
 export default function SettingsPage() {
   const [query, setQuery] = useSearchParams()
@@ -20,7 +21,7 @@ export default function SettingsPage() {
     <>
       <Bar title={tr('সেটিংস', 'Settings')} />
       <Tabs label={tr('সেটিংসের ভাগ', 'Parts of the settings')} value={tab} onChange={(key) => setQuery({ tab: key }, { replace: true })} tabs={TABS() as readonly (readonly [string, string])[]} />
-      <Body><div className="max-w-2xl">{{ salon: <Salon />, hours: <HoursTab />, online: <Online />, bill: <BillTab />, staff: <StaffTab />, stock: <StockTab />, devices: <Devices />, log: <Log /> }[tab] ?? <Salon />}</div></Body>
+      <Body><div className="max-w-2xl">{{ salon: <Salon />, hours: <HoursTab />, online: <Online />, bill: <BillTab />, club: <ClubTab />, alerts: <AlertTab />, data: <DataTab />, staff: <StaffTab />, stock: <StockTab />, devices: <Devices />, log: <Log /> }[tab] ?? <Salon />}</div></Body>
     </>
   )
 }
@@ -158,7 +159,8 @@ function BillTab() {
   const s = boot.settings
   const [busy, save] = useSave()
   const [row, setRow] = useState({ receipt_size: s.receipt_size, receipt_note: s.receipt_note ?? '', reception: (s.discount_limit.reception / 100) as number | null, manager: (s.discount_limit.manager / 100) as number | null })
-  const bad = [row.reception, row.manager].some((n) => n === null || n > 100)
+  const [vat, setVat] = useState({ ...s.vat, rate: s.vat.rate as number | null, bin: s.vat.bin ?? '' })
+  const bad = [row.reception, row.manager].some((n) => n === null || n > 100) || (vat.on && (!vat.rate || vat.rate > 10000))
   return (
     <>
       <Part title={tr('রসিদ', 'Receipt')}><div className="space-y-4">
@@ -168,8 +170,60 @@ function BillTab() {
       <Part title={tr('কে কত শতাংশ ছাড় দিতে পারেন', 'Who may give how much off, in percent')}><div className="grid gap-4 sm:grid-cols-2">
         <Field label={tr('রিসেপশন', 'Reception')}><Whole value={row.reception} onChange={(reception) => setRow({ ...row, reception })} /></Field><Field label={tr('ম্যানেজার', 'Manager')}><Whole value={row.manager} onChange={(manager) => setRow({ ...row, manager })} /></Field></div>
         <p className="mt-2 text-sm text-soft">{tr('তালিকার দামের চেয়ে কমে বিক্রি করলেও ছাড় হিসেবে গোনা হবে। আপনার নিজের কোনো সীমা নেই।', 'Selling below the listed price counts as a discount too. You yourself have no limit.')}</p></Part>
-      <Save busy={busy} disabled={bad} onClick={() => save(() => put('settings', { receipt_size: row.receipt_size, receipt_note: row.receipt_note.trim() || null, discount_limit: { reception: row.reception! * 100, manager: row.manager! * 100 } }))} />
+      <Part title="VAT"><Check checked={vat.on} onChange={(on) => setVat({ ...vat, on })} hint={tr('VAT নিবন্ধন থাকলে তবেই চালু করুন।', 'Turn it on only when you are registered for VAT.')}>{tr('বিলে VAT হিসাব করুন', 'Charge VAT on bills')}</Check>
+        {vat.on && <div className="mt-2 space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Field label={tr('হার', 'Rate')}><Money sign="%" value={vat.rate} onChange={(rate) => setVat({ ...vat, rate })} /></Field><Field label={tr('BIN নম্বর', 'BIN')} hint={tr('রসিদে থাকবে।', 'Printed on the receipt.')}><Input value={vat.bin} maxLength={30} onChange={(e) => setVat({ ...vat, bin: e.target.value })} /></Field></div>
+          <Choice wrap label={tr('দামের সাথে', 'With the price')} value={vat.inside ? 'in' : 'on'} onChange={(v) => setVat({ ...vat, inside: v === 'in' })} options={[{ value: 'on', label: tr('দামের ওপর যোগ হবে', 'Added to the price') }, { value: 'in', label: tr('দামের ভেতরেই আছে', 'Already inside the price') }]} />
+          <p className="text-sm text-soft">{tr('VAT আয় নয়, সরকারের টাকা। জমা দেওয়ার আগ পর্যন্ত "হাতে ও বাকি" হিসাবে আলাদা দেখাবে। হার বদলালে শুধু নতুন বিলে লাগবে।', 'VAT is not income. Until you hand it over it is shown as owed. A new rate counts for new bills only.')}</p></div>}</Part>
+      <Save busy={busy} disabled={bad} onClick={() => save(() => put('settings', { receipt_size: row.receipt_size, receipt_note: row.receipt_note.trim() || null, discount_limit: { reception: row.reception! * 100, manager: row.manager! * 100 }, vat: { on: vat.on, rate: vat.rate ?? 0, inside: vat.inside, bin: vat.bin.trim() || null } }))} />
     </>
+  )
+}
+
+function ClubTab() {
+  const s = useBoot().settings
+  const [busy, save] = useSave()
+  const [on, setOn] = useState(s.points.on)
+  const [p, setP] = useState({ per: s.points.per as number | null, refer: s.points.refer as number | null, referred: s.points.referred as number | null })
+  const [tops, setTops] = useState<{ from: number | null; points: number | null }[]>(s.topups)
+  const [gift, setGift] = useState<number | null>(s.gift_months)
+  const [away, setAway] = useState<number | null>(s.away_days)
+  const bad = away === null || away < 7 || away > 730 || (gift ?? 0) > 120 || (on && tops.some((t) => !t.from || t.from < 10000 || !t.points))
+  return (
+    <>
+      <Part title={tr('লয়্যালটি পয়েন্ট', 'Loyalty points')}>
+        <Check checked={on} onChange={setOn} hint={tr('১ পয়েন্ট মানে পরের বিলে ৳১ ছাড়।', 'One point is ৳1 off a later bill.')}>{tr('পয়েন্ট চালু', 'Give points')}</Check>
+        {on && <div className="mt-2 space-y-4">
+          <Field label={tr('কত টাকার বিলে ১ পয়েন্ট', 'Taka for one point')} hint={p.per ? tr(`৳১,০০০ টাকার বিলে ${num(Math.floor(100000 / p.per))} পয়েন্ট।`, `${Math.floor(100000 / p.per)} points for a bill of ৳1,000.`) : tr('খালি রাখলে বিলে পয়েন্ট হবে না।', 'Empty gives no points for bills.')}><Money value={p.per} onChange={(per) => setP({ ...p, per })} /></Field>
+          <div className="grid gap-4 sm:grid-cols-2"><Field label={tr('নতুন কাস্টমার আনলে কত পয়েন্ট', 'Points for bringing a new customer')}><Whole value={p.refer} onChange={(refer) => setP({ ...p, refer })} /></Field><Field label={tr('যিনি নতুন এলেন তিনি পাবেন', 'Points for the new customer')} hint={tr('দুইজনই পাবেন প্রথম বিলের পরে।', 'Both get them after the first bill.')}><Whole value={p.referred} onChange={(referred) => setP({ ...p, referred })} /></Field></div>
+          <div><p className="mb-1 text-sm font-medium">{tr('বেশি টাকা জমা রাখলে বাড়তি পয়েন্ট', 'Extra points for a large top-up')}</p>
+            {tops.map((t, n) => <div key={n} className="mb-2 flex items-center gap-2"><Money aria-label={tr('কত টাকা জমা দিলে', 'For a top-up of')} value={t.from} onChange={(from) => setTops(tops.map((x, i) => (i === n ? { ...x, from } : x)))} /><Whole aria-label={tr('কত পয়েন্ট', 'Points')} value={t.points} onChange={(points) => setTops(tops.map((x, i) => (i === n ? { ...x, points } : x)))} /><span className="text-sm text-soft">{tr('পয়েন্ট', 'points')}</span><Button small look="quiet" icon={Trash2} aria-label={tr('বাদ দিন', 'Remove')} onClick={() => setTops(tops.filter((_, i) => i !== n))} /></div>)}
+            {tops.length < 10 && <Button small icon={Plus} onClick={() => setTops([...tops, { from: 500000, points: 250 }])}>{tr('ধাপ যোগ করুন', 'Add a step')}</Button>}</div>
+        </div>}
+      </Part>
+      <Part title={tr('গিফট কার্ড ও পুরনো কাস্টমার', 'Gift cards and old customers')}><div className="grid gap-4 sm:grid-cols-2">
+        <Field label={tr('গিফট কার্ড কত মাস চলবে', 'Months a gift card is good for')} hint={tr('খালি রাখলে মেয়াদ থাকবে না।', 'Empty means for ever.')}><Whole value={gift || null} onChange={setGift} /></Field>
+        <Field label={tr('কত দিন না এলে "অনেকদিন আসেনি"', 'Days until "not here for long"')} hint={tr('৭ থেকে ৭৩০ দিন।', '7 to 730 days.')}><Whole value={away} onChange={setAway} /></Field></div></Part>
+      <Save busy={busy} disabled={bad} onClick={() => save(() => put('settings', { points: { on, per: p.per ?? 0, refer: p.refer ?? 0, referred: p.referred ?? 0 }, topups: tops, gift_months: gift ?? 0, away_days: away }))} />
+    </>
+  )
+}
+
+function AlertTab() {
+  const s = useBoot().settings.alerts
+  const [busy, save] = useSave()
+  const [row, setRow] = useState(s)
+  const bad = (row.discount !== null && (row.discount < 1 || row.discount > 10000))
+  return (
+    <Part title={tr('কখন আপনাকে জানাবে', 'When to tell you')}>
+      <Check checked={row.void} onChange={(v) => setRow({ ...row, void: v })}>{tr('কেউ বিল বাতিল করলে', 'Somebody voids a bill')}</Check>
+      <Check checked={row.refund} onChange={(refund) => setRow({ ...row, refund })}>{tr('কেউ টাকা ফেরত দিলে', 'Somebody gives a refund')}</Check>
+      <Check checked={row.discount !== null} onChange={(on) => setRow({ ...row, discount: on ? 2000 : null })}>{tr('বড় ছাড় দিলে', 'A large discount')}</Check>
+      {row.discount !== null && <Field label={tr('কত শতাংশ বা তার বেশি', 'Percent or more')} className="mb-3 ml-8 max-w-48"><Money sign="%" value={row.discount} onChange={(n) => setRow({ ...row, discount: n ?? 0 })} /></Field>}
+      <Check checked={row.cash !== null} onChange={(on) => setRow({ ...row, cash: on ? 10000 : null })}>{tr('ক্যাশ না মিললে', 'The drawer does not match')}</Check>
+      {row.cash !== null && <Field label={tr('কত টাকা বা তার বেশি তফাত', 'A difference of at least')} className="mb-3 ml-8 max-w-48"><Money value={row.cash} onChange={(n) => setRow({ ...row, cash: n ?? 0 })} /></Field>}
+      <p className="mb-4 text-sm text-soft">{tr('সতর্কতা অ্যাপের "সতর্কতা" পাতায় আসে। সেখান থেকে ফোনের নোটিফিকেশনও চালু করা যায়।', 'They stand on the page "Notices", where notifications of the phone can be turned on too.')}</p>
+      <Save busy={busy} disabled={bad} onClick={() => save(() => put('settings', { alerts: row }))} />
+    </Part>
   )
 }
 
@@ -208,7 +262,7 @@ function StockTab() {
   )
 }
 
-interface Device { id: number; name: string; member: string | null; seen_at: string | null }
+interface Device { id: number; name: string; member: string | null; branch: string | null; seen_at: string | null }
 function Devices() {
   const boot = useBoot()
   const refresh = useRefresh()
@@ -216,11 +270,12 @@ function Devices() {
   const [out, setOut] = useState<Device | null>(null)
   const [fresh, setFresh] = useState(false)
   const query = useQuery({ queryKey: ['devices'], queryFn: () => get<{ devices: Device[] }>('settings/devices'), refetchInterval: 15_000 })
-  const tv = `${BASE}/tv/${boot.tv_key}`
+  const many = boot.branches.filter((b) => b.is_active).length > 1
+  const tv = `${BASE}/tv/${boot.tv_key}${many ? `?branch=${boot.branch.id}` : ''}`
   return (
     <>
       <Part title={tr('যেসব ডিভাইসে PIN দিয়ে ঢোকা যায়', 'Devices that open with a PIN')} extra={<Button small look="main" icon={Plus} onClick={() => setAdding(true)}>{tr('ডিভাইস যোগ', 'Add a device')}</Button>}>
-        <Loaded query={query}>{({ devices }) => devices.length ? <ul className="divide-y divide-line border-y border-line bg-white">{devices.map((d) => <li key={d.id} className="flex min-h-13 items-center gap-3 px-4"><span className="grow leading-snug"><span className="font-medium">{d.name}</span>{d.member && <span className="text-sm text-soft"> ({d.member})</span>}<span className="block text-sm text-soft">{d.seen_at && tr(`শেষ ব্যবহার ${date(d.seen_at.slice(0, 10))}, ${clock(d.seen_at)}`, `Last used ${date(d.seen_at.slice(0, 10))}, ${clock(d.seen_at)}`)}</span></span><Button look="quiet" small icon={Trash2} aria-label={tr('ডিভাইস সরান', 'Remove the device')} onClick={() => setOut(d)} /></li>)}</ul>
+        <Loaded query={query}>{({ devices }) => devices.length ? <ul className="divide-y divide-line border-y border-line bg-white">{devices.map((d) => <li key={d.id} className="flex min-h-13 items-center gap-3 px-4"><span className="grow leading-snug"><span className="font-medium">{d.name}</span>{d.member && <span className="text-sm text-soft"> ({d.member})</span>}{many && d.branch && <span className="text-sm text-soft">, {d.branch}</span>}<span className="block text-sm text-soft">{d.seen_at && tr(`শেষ ব্যবহার ${date(d.seen_at.slice(0, 10))}, ${clock(d.seen_at)}`, `Last used ${date(d.seen_at.slice(0, 10))}, ${clock(d.seen_at)}`)}</span></span><Button look="quiet" small icon={Trash2} aria-label={tr('ডিভাইস সরান', 'Remove the device')} onClick={() => setOut(d)} /></li>)}</ul>
           : <Empty title={tr('এখনো কোনো ডিভাইস যোগ করা হয়নি', 'No devices yet')}>{tr('কাউন্টারের কম্পিউটার, ট্যাব বা স্টাফের ফোন যোগ করুন। তারপর সেখানে নাম বেছে PIN দিলেই ঢোকা যাবে।', 'Add the computer at the counter, a tablet or phones of staff. There one picks a name and enters the PIN.')}</Empty>}</Loaded>
       </Part>
       <Part title={tr('অপেক্ষার ঘরের টিভি', 'TV in the waiting room')}>
@@ -258,6 +313,10 @@ function Log() {
     'attendance.change': tr('হাজিরা বদলেছেন', 'Changed attendance'), 'attendance.clear': tr('হাজিরা মুছেছেন', 'Cleared attendance'), 'leave.approved': tr('ছুটি দিয়েছেন', 'Approved leave'), 'leave.refused': tr('ছুটি দেননি', 'Refused leave'), 'leave.dropped': tr('ছুটি তুলে নিয়েছেন', 'Dropped a leave'), 'work.redo': tr('আবার করা কাজ লিখেছেন', 'Recorded work done again'),
     'stock.waste': tr('স্টক থেকে বাদ দিয়েছেন', 'Took off the shelf'), 'stock.count': tr('স্টক গুনে মিলিয়েছেন', 'Counted the stock'), 'stock.expiry': tr('মেয়াদের তারিখ বদলেছেন', 'Changed an expiry date'), 'product.price': tr('পণ্যের দাম বদলেছেন', 'Changed the price of a product'), 'purchase.void': tr('কেনাকাটা বাতিল করেছেন', 'Voided a purchase'), 'supplier.undo': tr('সাপ্লায়ারের পেমেন্ট ফিরিয়ে নিয়েছেন', 'Took back a payment to a supplier'),
     'recipe.change': tr('রেসিপি বদলেছেন', 'Changed a recipe'), 'rental.charge': tr('ভাড়ার জামানত থেকে কেটেছেন', 'Charged for a rental'), 'paper.delete': tr('কাগজ মুছেছেন', 'Deleted a paper'),
+    'customer.care': tr('এলার্জি বা ত্বকের তথ্য বদলেছেন', 'Changed allergy or skin notes'), 'photo.add': tr('কাস্টমারের ছবি যোগ করেছেন', 'Added a picture of a customer'), 'photo.consent': tr('ছবির অনুমতি বদলেছেন', 'Changed the consent for a picture'), 'points.fix': tr('পয়েন্ট ঠিক করেছেন', 'Corrected points'), 'pass.return': tr('প্যাকেজ ফেরত নিয়েছেন', 'Took back a package'), 'pass.extend': tr('প্যাকেজের মেয়াদ বাড়িয়েছেন', 'Extended a package'), 'offer.save': tr('অফার লিখেছেন', 'Saved an offer'),
+    'cash.close': tr('ক্যাশ গুনেছেন', 'Counted the drawer'), 'expense.undo': tr('খরচ ফিরিয়ে নিয়েছেন', 'Took back an expense'), 'cheque.clear': tr('চেক পাস লিখেছেন', 'Cleared a cheque'), 'cheque.bounced': tr('চেক বাউন্স লিখেছেন', 'Marked a cheque as bounced'), 'cheque.cancelled': tr('চেক বাতিল করেছেন', 'Cancelled a cheque'), 'partner.in': tr('অংশীদারের দেওয়া টাকা লিখেছেন', 'Recorded money from a partner'), 'partner.out': tr('অংশীদারের তোলা টাকা লিখেছেন', 'Recorded money to a partner'), 'partner.undo': tr('অংশীদারের লেনদেন ফিরিয়ে নিয়েছেন', 'Took back money of a partner'),
+    'profit.share': tr('লাভ ভাগ করেছেন', 'Shared the profit'), 'profit.undo': tr('লাভের ভাগ ফিরিয়ে নিয়েছেন', 'Took back the sharing'), 'branch.save': tr('শাখার তথ্য লিখেছেন', 'Saved a branch'), 'member.transfer': tr('কর্মচারী বদলি করেছেন', 'Transferred a person'), 'stock.transfer': tr('অন্য শাখায় মাল পাঠিয়েছেন', 'Sent stock to another branch'), 'data.export': tr('Excel নামিয়েছেন', 'Downloaded Excel'), 'data.import': tr('Excel থেকে তুলেছেন', 'Imported from Excel'),
+    'settings.vat': tr('VAT-এর নিয়ম বদলেছেন', 'Changed the VAT rules'), 'settings.points': tr('পয়েন্টের নিয়ম বদলেছেন', 'Changed the rules for points'),
     'settings.commission_on': tr('কমিশনের নিয়ম বদলেছেন', 'Changed the rule of commission'), 'settings.manager_pay': tr('ম্যানেজারের বেতন দেখার অনুমতি বদলেছেন', 'Changed whether a manager sees wages') })[a] ?? a
   return <Part title={tr('টাকা, বাতিল ও নিরাপত্তার কাজ', 'Money, voids and security')}><Loaded query={query}>{({ rows }) => rows.length ? <ul className="divide-y divide-line border-y border-line bg-white">{rows.map((r) => <li key={r.id} className="px-4 py-2 leading-snug"><span className="font-medium">{r.who ?? tr('সিস্টেম', 'System')}</span> {word(r.action)} {r.subject && <span className="text-accent">{/^\d{11}$/.test(latin(r.subject)) ? phone(r.subject) : num(r.subject)}</span>}<span className="block text-sm text-soft">{date(r.at.slice(0, 10))}, {clock(r.at)}{typeof r.details?.reason === 'string' && ` · ${r.details.reason}`}</span></li>)}</ul> : <Empty title={tr('এখনো কোনো রেকর্ড নেই', 'Nothing yet')} />}</Loaded></Part>
 }

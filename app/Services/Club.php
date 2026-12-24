@@ -157,11 +157,11 @@ class Club
      * @param  list<array<string, mixed>>  $lines  of the bill
      * @return list<array{kind: string, offer_id: ?int, name: string, amount: int, parts: array<int, int>}>
      */
-    public function discounts(array $lines, ?Customer $customer, ?int $offer, int $points, Carbon $at): array
+    public function discounts(array $lines, ?Customer $customer, ?int $offer, int $points, Carbon $at, bool $member = true): array
     {
         $open = array_map(fn (array $l): int => in_array($l['kind'], ['service', 'product'], true) && ! ($l['pass_item_id'] ?? null) ? $l['gross'] : 0, $lines);
         $all = [];
-        $pass = $customer ? self::membership($customer, $at) : null;
+        $pass = $customer && $member ? self::membership($customer, $at) : null;
         if ($pass) {
             $parts = array_map(fn (array $l, int $gross): int => $l['kind'] === 'service' || $pass->products_too ? Split::part($gross, $pass->discount) : 0, $lines, $open);
             $all[] = ['kind' => 'member', 'offer_id' => null, 'name' => $pass->name, 'parts' => $parts];

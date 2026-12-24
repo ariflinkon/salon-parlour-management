@@ -64,8 +64,9 @@ class Billing
             $discount = (int) ($in['discount'] ?? 0);
             // The way to a customer and a fee are never discounted; in a bridal file only what was agreed is.
             $weights = array_map(fn (array $line, int $n): int => in_array($line['kind'], ['service', 'product'], true) && ! ($line['pass_item_id'] ?? null) && ($agreed === 0 || $n < $agreed) ? $line['gross'] : 0, $lines, array_keys($lines));
+            // Without internet the counter may not have known of a membership and taken the full price; then it stays at that.
             // First what a rule takes off, a membership, an offer or points; nobody needs a permission for that.
-            $rules = $event ? [] : $club->discounts($lines, $customer, $in['offer_id'] ?? null, (int) ($in['points'] ?? 0), $at);
+            $rules = $event ? [] : $club->discounts($lines, $customer, $in['offer_id'] ?? null, (int) ($in['points'] ?? 0), $at, ! ($in['offline'] ?? false) || ($in['member'] ?? false));
             foreach ($rules as $rule) {
                 foreach ($rule['parts'] as $n => $part) {
                     $lines[$n]['discount'] += $part;

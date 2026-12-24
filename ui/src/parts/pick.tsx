@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check as Tick, Plus, Search, UserRound, X } from 'lucide-react'
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { get } from '../lib/api'
 import { useBoot } from '../lib/boot'
 import { cleanPhone, latin, minutes, phone as showPhone, taka } from '../lib/format'
@@ -22,6 +22,9 @@ export function PersonPick({ value, onChange, need }: { value: Person; onChange:
   const [open, setOpen] = useState(false)
   const text = useDeferredValue((value.phone.trim() ? latin(value.phone) : value.name).trim())
   const found = useQuery({ queryKey: ['customers', 'pick', text], queryFn: () => get<{ customers: Customer[] }>('customers', { q: text }), enabled: open && !value.id && text.length >= 2, retry: false, staleTime: 20_000 })
+  // The whole number of somebody known is that person, or a membership or package of theirs would be missed.
+  const same = value.id ? undefined : found.data?.customers.find((c) => c.phone && c.phone === cleanPhone(value.phone))
+  useEffect(() => { if (same) onChange(personOf(same)) }, [same?.id])
   if (value.id) {
     return (
       <div className="flex items-center gap-3 rounded border border-rule bg-white py-1.5 pr-1.5 pl-3">

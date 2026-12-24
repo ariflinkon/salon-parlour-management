@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { get, isOnline } from '../lib/api'
 import { clock, minutes, now, num } from '../lib/format'
 import { tr } from '../lib/i18n'
@@ -13,7 +13,8 @@ interface Screen { brand: Brand; salon: { name: string; logo: string | null }; s
 /** For the TV in the waiting room: large numbers, read from across the room, and nobody's name. */
 export default function Tv() {
   const { key } = useParams()
-  const screen = useQuery({ queryKey: ['tv', key], queryFn: () => get<Screen>(`public/tv/${key}`), refetchInterval: 6_000, retry: false, refetchIntervalInBackground: true })
+  const branch = useSearchParams()[0].get('branch')
+  const screen = useQuery({ queryKey: ['tv', key, branch], queryFn: () => get<Screen>(`public/tv/${key}`, { branch }), refetchInterval: 6_000, retry: false, refetchIntervalInBackground: true })
   const [time, setTime] = useState(now)
   useEffect(() => { const t = setInterval(() => setTime(now()), 10_000); return () => clearInterval(t) }, [])
   useBrandColours(screen.data?.brand ?? START)

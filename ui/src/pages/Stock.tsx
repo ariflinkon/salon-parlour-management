@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { ClipboardCheck, PackageOpen, PackagePlus, Pencil, Plus, Search, Tag as TagIcon, Trash2 } from 'lucide-react'
+import { ClipboardCheck, PackageOpen, PackagePlus, Pencil, Plus, Search, Tag as TagIcon, Trash2, Truck } from 'lucide-react'
 import { useDeferredValue, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { get, post, put } from '../lib/api'
+import { get, post, put, uuid } from '../lib/api'
 import { serviceOf, useBoot, useRefresh } from '../lib/boot'
 import { addDays, amount, clock, date, latin, num, percent, taka, today, unitWord } from '../lib/format'
 import { named, tr } from '../lib/i18n'
 import { byLength, range } from '../lib/money'
-import type { Length, Product, Service, Unit } from '../lib/types'
+import type { BranchRow, Length, Product, Service, Unit } from '../lib/types'
 import { LENGTHS, lengthWord } from '../lib/words'
 import { LabelSheet, type Label } from '../parts/Labels'
 import { Bar, Body } from '../parts/Shell'
@@ -119,7 +119,7 @@ export function GoodEdit({ old, used, onClose, onSaved }: { old?: Good; used?: b
 
 interface Source { batch_id: number | null; code: string | null; expires_on: string | null; came_on: string | null; supplier: string | null; left: number; worth: number; container: { id: number; number: number; opened_on: string; use_by: string | null; by: string | null } | null }
 interface OneGood { product: Good; sources: Source[]; missing: number; moves: { id: number; qty: number; cost: number; kind: string; ref_type: string | null; ref_id: number | null; note: string | null; who: string | null; at: string }[]; services: number[] }
-const moveWord = (k: string) => ({ in: tr('এসেছে', 'Came in'), sale: tr('বিক্রি', 'Sold'), return: tr('কাস্টমার ফেরত দিয়েছেন', 'Returned by a customer'), void: tr('বাতিল', 'Voided'), use: tr('কাজে লেগেছে', 'Used at work'), unuse: tr('কাজের হিসাব ঠিক করা', 'Use put right'), waste: tr('বাদ দেওয়া', 'Taken off'), adjust: tr('গুনে মেলানো', 'Counted'), settle: tr('আগের বিক্রির সাথে মেলানো', 'Matched with earlier sales') })[k] ?? k
+const moveWord = (k: string) => ({ in: tr('এসেছে', 'Came in'), sale: tr('বিক্রি', 'Sold'), return: tr('কাস্টমার ফেরত দিয়েছেন', 'Returned by a customer'), void: tr('বাতিল', 'Voided'), use: tr('কাজে লেগেছে', 'Used at work'), unuse: tr('কাজের হিসাব ঠিক করা', 'Use put right'), waste: tr('বাদ দেওয়া', 'Taken off'), adjust: tr('গুনে মেলানো', 'Counted'), move: tr('শাখা বদলি', 'Between branches'), settle: tr('আগের বিক্রির সাথে মেলানো', 'Matched with earlier sales') })[k] ?? k
 const REASONS = () => [['expired', tr('মেয়াদ শেষ', 'Expired')], ['damaged', tr('নষ্ট বা ভাঙা', 'Damaged')], ['lost', tr('হারিয়ে গেছে', 'Lost')], ['tester', tr('টেস্টার বা উপহার', 'Tester or gift')], ['supplier', tr('সাপ্লায়ারকে ফেরত', 'Back to the supplier')]] as const
 export const wasteWord = (note: string | null) => { const [why, ...rest] = (note ?? '').split(': '); const word = REASONS().find(([k]) => k === why)?.[1]; return word ? [word, rest.join(': ')].filter(Boolean).join(', ') : note }
 
@@ -133,6 +133,8 @@ export function GoodPage() {
   const [out, setOut] = useState<Source | null>(null)
   const [batch, setBatch] = useState<Source | null>(null)
   const [label, setLabel] = useState<Label | null>(null)
+  const [away, setAway] = useState<Source | null>(null)
+  const elsewhere = boot.branches.filter((b) => b.is_active && b.id !== boot.branch.id)
   const query = useQuery({ queryKey: ['stock', id], queryFn: () => get<OneGood>(`stock/${id}`) })
   return (
     <>
@@ -164,7 +166,7 @@ export function GoodPage() {
                         {s.batch_id && <div className="mt-2 flex flex-wrap gap-2">
                           <Button small icon={TagIcon} onClick={() => setLabel({ name: p.name, code: s.code, expires_on: s.expires_on, container: s.container })}>{tr('লেবেল', 'Label')}</Button>
                           {s.container ? <Button small busy={busy} onClick={() => work(async () => { await post(`containers/${s.container!.id}/finish`, { thrown: false }); await refresh() })}>{tr('কৌটা শেষ', 'It is empty')}</Button>
-                            : <>{opens && !bad(s) && <Button small icon={PackageOpen} busy={busy} onClick={() => work(async () => { const { container } = await post<{ container: NonNullable<Source['container']> }>(`batches/${s.batch_id}/open`); await refresh(); setLabel({ name: p.name, code: s.code, expires_on: s.expires_on, container }) })}>{tr('খুলুন', 'Open one')}</Button>}<Button small icon={Pencil} onClick={() => setBatch(s)}>{tr('ব্যাচ ও মেয়াদ', 'Batch and expiry')}</Button></>}
+                            : <>{opens && !bad(s) && <Button small icon={PackageOpen} busy={busy} onClick={() => work(async () => { const { container } = await post<{ container: NonNullable<Source['container']> }>(`batches/${s.batch_id}/open`); await refresh(); setLabel({ name: p.name, code: s.code, expires_on: s.expires_on, container }) })}>{tr('খুলুন', 'Open one')}</Button>}<Button small icon={Pencil} onClick={() => setBatch(s)}>{tr('ব্যাচ ও মেয়াদ', 'Batch and expiry')}</Button>{elsewhere.length > 0 && s.left >= p.pack * 1000 && <Button small icon={Truck} onClick={() => setAway(s)}>{tr('অন্য শাখায়', 'To another branch')}</Button>}</>}
                           <Button small look="quiet" icon={Trash2} onClick={() => setOut(s)}>{tr('বাদ দিন', 'Take off')}</Button>
                         </div>}
                       </li>))}</ul> : <Empty title={tr('স্টকে কিছু নেই', 'Nothing on the shelf')}>{tr('নতুন মাল এলে "মাল কিনলাম" চাপুন। অ্যাপ নেওয়ার আগে থেকেই থাকলে "আগে থেকে ছিল" চাপুন।', 'Press "Enter a purchase" for new goods, or "It was here already" for what you had before.')}</Empty>}
@@ -191,12 +193,33 @@ export function GoodPage() {
               {ask === 'count' && <Count product={p} now={sources.reduce((n, s) => n + s.left, 0) - missing} onClose={() => setAsk(null)} />}
               {out && <Out product={p} source={out} onClose={() => setOut(null)} />}
               {batch && <BatchEdit source={batch} onClose={() => setBatch(null)} />}
+              {away && <SendAway product={p} source={away} to={elsewhere} onClose={() => setAway(null)} />}
               {label && <LabelSheet label={label} onClose={() => setLabel(null)} />}
             </>
           )
         }}</Loaded>
       </Body>
     </>
+  )
+}
+
+function SendAway({ product: p, source: s, to, onClose }: { product: Good; source: Source; to: BranchRow[]; onClose: () => void }) {
+  const refresh = useRefresh()
+  const say = useToast()
+  const [busy, work] = useWork()
+  const [key] = useState(uuid)
+  const most = Math.floor(s.left / (p.pack * 1000))
+  const [r, setR] = useState({ branch_id: to.length === 1 ? to[0]!.id : 0, packs: null as number | null, note: '' })
+  const over = (r.packs ?? 0) > most
+  return (
+    <Sheet side={false} title={tr('অন্য শাখায় পাঠান', 'Send to another branch')} onClose={onClose} foot={<Button look="main" className="grow" busy={busy} disabled={!r.branch_id || !r.packs || over} onClick={() => work(async () => { await post(`batches/${s.batch_id}/branch`, { uuid: key, ...r, note: r.note.trim() || null }); await refresh(); say(tr('পাঠানো লেখা হয়েছে।', 'It was recorded.')); onClose() })}>{tr('পাঠান', 'Send')}</Button>}>
+      <div className="space-y-4">
+        <Field label={tr('কোন শাখায়', 'To which branch')}><Select value={r.branch_id} onChange={(e) => setR({ ...r, branch_id: +e.target.value })}><option value={0}>{tr('বাছুন', 'Choose')}</option>{to.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>
+        <Field label={p.pack > 1 ? tr('কয় প্যাক', 'How many packs') : tr('কয়টি', 'How many')} hint={tr(`না খোলা আছে ${num(most)}`, `${most} unopened`)} error={over && tr(`সর্বোচ্চ ${num(most)}`, `At most ${most}`)}><Whole value={r.packs} onChange={(packs) => setR({ ...r, packs })} /></Field>
+        <Field label={tr('নোট', 'Note')}><Input value={r.note} maxLength={190} onChange={(e) => setR({ ...r, note: e.target.value })} /></Field>
+        <p className="text-sm text-soft">{tr('ব্যাচ, মেয়াদ ও কেনা দাম একই থাকবে।', 'Batch, expiry and cost stay the same.')}</p>
+      </div>
+    </Sheet>
   )
 }
 

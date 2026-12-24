@@ -79,9 +79,18 @@ export const del = (path: string) => api('DELETE', path)
 export const problem = (e: unknown) => (e instanceof ApiError ? e.text : tr('কাজটি হয়নি। আবার চেষ্টা করুন।', 'That did not work. Try again.'))
 export const uuid = () => crypto.randomUUID()
 
-/** A picture that only somebody signed in may see. */
-export async function picture(path: string): Promise<Blob> {
-  const answer = await fetch(`${BASE}/api/${path}`, { credentials: 'same-origin', headers: { 'X-Salon': '1' }, signal: AbortSignal.timeout(60_000) })
-  if (!answer.ok) throw new ApiError(answer.status, 'PICTURE', 'ছবিটি দেখা যাচ্ছে না।', 'The picture cannot be shown.')
+const blob = async (path: string, code: string, bn: string, en: string): Promise<Blob> => {
+  const answer = await fetch(`${BASE}/api/${path}`, { credentials: 'same-origin', headers: { 'X-Salon': '1' }, signal: AbortSignal.timeout(120_000) })
+  if (!answer.ok) throw new ApiError(answer.status, code, bn, en)
   return answer.blob()
+}
+/** A picture that only somebody signed in may see. */
+export const picture = (path: string) => blob(path, 'PICTURE', 'ছবিটি দেখা যাচ্ছে না।', 'The picture cannot be shown.')
+/** A file for the computer or the phone. */
+export async function download(path: string, name: string) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(await blob(path, 'FILE', 'ফাইলটি নামানো যায়নি। আবার চেষ্টা করুন।', 'The file could not be downloaded. Try again.'))
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
 }

@@ -10,6 +10,7 @@ use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Deposit;
 use App\Models\Member;
+use App\Models\PatchTest;
 use App\Models\Roster;
 use App\Models\Service;
 use App\Models\TimeBlock;
@@ -61,6 +62,7 @@ class BookingController extends Controller
         $booking->load('items', 'customer', 'deposits');
 
         return response()->json(['booking' => Show::booking($booking) + ['bill_id' => $booking->bills()->where('status', 'issued')->value('id'), 'advance' => $booking->customer?->advance($booking->event?->bridal_file_id) ?? 0, 'agreed' => $this->agreed($booking),
+            'allergy' => $booking->customer?->care['allergy'] ?? null, 'test' => PatchTest::needed($booking->customer, $booking->items->pluck('service_id')->all()),
             'no_shows' => $booking->customer ? $booking->customer->bookings()->where('status', 'no_show')->count() : 0]]);
     }
 

@@ -17,7 +17,6 @@ use App\Models\PaySlip;
 use App\Models\Product;
 use App\Models\ProductUse;
 use App\Models\Roster;
-use App\Models\Service;
 use App\Models\StaffPayment;
 use App\Services\Bookings;
 use App\Services\Duty;
@@ -75,7 +74,7 @@ class MyController extends Controller
             return null;
         }
         $formula = Formula::where('customer_id', $customer->id)->when($item->service_id, fn ($q) => $q->where(fn ($q) => $q->whereNull('service_id')->orWhere('service_id', $item->service_id)))->orderByDesc('day')->orderByDesc('id')->first();
-        $tested = Service::whereKey($item->service_id)->value('patch_test') ? PatchTest::where('customer_id', $customer->id)->orderByDesc('day')->orderByDesc('id')->value('result') ?? 'none' : null;
+        $tested = PatchTest::needed($customer, [$item->service_id]);
         $all = array_filter(['allergy' => self::withoutNumbers($customer->care['allergy'] ?? null), 'skin' => self::withoutNumbers($customer->care['skin'] ?? null), 'formula' => $formula ? ['day' => $formula->day->format('Y-m-d'), 'text' => self::withoutNumbers($formula->text)] : null, 'test' => $tested]);
 
         return $all ?: null;

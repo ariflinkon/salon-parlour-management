@@ -26,6 +26,17 @@ async function refresh(page) {
 
 self.addEventListener('install', (e) => e.waitUntil(refresh().then(() => self.skipWaiting())))
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
+// What the owner is told while the app is closed. A press opens the page it is about.
+self.addEventListener('push', (e) => {
+  const { title, text, url, tag } = e.data?.json() ?? {}
+  if (title) e.waitUntil(self.registration.showNotification(title, { body: text, tag, data: url }))
+})
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  const url = String(e.notification.data ?? '')
+  if (!url.startsWith(ROOT)) return
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((open) => open[0]?.navigate(url).then((c) => c?.focus()) ?? self.clients.openWindow(url)))
+})
 self.addEventListener('fetch', (e) => {
   const { request } = e
   if (request.method !== 'GET' || !request.url.startsWith(ROOT)) return

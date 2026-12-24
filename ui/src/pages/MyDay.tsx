@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronLeft, ChevronRight, LogIn, LogOut, MapPin, Phone, Play } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, LogIn, LogOut, MapPin, Phone, Play, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { get, post } from '../lib/api'
 import { useRefresh } from '../lib/boot'
-import { addDays, amount, clock, dayLabel, minutes, minutesOf, phone, today } from '../lib/format'
+import { addDays, amount, clock, date, dayLabel, minutes, minutesOf, phone, today } from '../lib/format'
 import { tr } from '../lib/i18n'
 import { kept } from '../lib/offline'
 import type { EventKind, Length, Status, Visit } from '../lib/types'
-import { eventWord, lengthWord } from '../lib/words'
+import { eventWord, lengthWord, testWord } from '../lib/words'
 import { Photo } from '../parts/Photo'
 import { Bar, Body } from '../parts/Shell'
 import { UsesEdit, usesBody, type Good, type UseRow } from '../parts/Uses'
@@ -16,6 +16,7 @@ import { Button, cx, Empty, Loaded, Part, Sheet, StatusTag, useWork } from '../p
 interface MyVisit { id: number; area: string | null; address: string | null; travel_min: number; kit: Visit['kit']; team: string[]; arrived: string | null; back: string | null }
 interface Work {
   id: number; booking_id: number; service: string; length: Length | '' | null; place: string | null; starts_at: string; ends_at: string; work_min: number; wait_min: number; finish_min: number; status: Status; version: number; note: string | null; customer: string | null
+  care: { allergy?: string; skin?: string; formula?: { day: string; text: string }; test?: 'waiting' | 'ok' | 'reaction' | 'none' } | null
   uses: UseRow[]
   for_whom: string | null; event: { kind: EventKind; ready_at: string | null; photos: string[] } | null; visit: MyVisit | null
 }
@@ -54,6 +55,7 @@ export default function MyDay() {
                     <p>{[i.customer, i.length && lengthWord(i.length), i.place].filter(Boolean).join(' · ')}</p>
                     {i.wait_min > 0 && <p className="text-sm text-soft">{tr(`${minutes(i.work_min)} কাজ, ${minutes(i.wait_min)} অপেক্ষা, ${minutes(i.finish_min)} শেষের কাজ`, `${minutes(i.work_min)} work, ${minutes(i.wait_min)} waiting, ${minutes(i.finish_min)} finishing`)}</p>}
                     {i.note && first && <p className="mt-1 border-l-4 border-accent pl-2">{i.note}</p>}
+                    {i.care && <Caution care={i.care} />}
                     {first && !!i.event?.photos.length && <ul className="mt-2 flex gap-2 overflow-x-auto">{i.event.photos.map((p) => <li key={p} className="shrink-0"><button type="button" onClick={() => setLook(p)} aria-label={tr('পছন্দের ছবি বড় করুন', 'Enlarge the picture')}><Photo uuid={p} alt={tr('কনের পছন্দের সাজ', 'A look the bride likes')} className="h-28 w-21 object-cover" /></button></li>)}</ul>}
                     {first && i.visit && <Going visit={i.visit} day={day} start={i.starts_at} help={help} />}
                     {i.uses.some((u) => u.used !== null) && <p className="mt-1 text-sm text-soft">{tr('লেগেছে', 'Used')}: {i.uses.filter((u) => u.used !== null).map((u) => { const g = goods.find((x) => x.id === u.product_id); return g ? `${g.name} ${amount(u.used!, g.unit)}` : '' }).join(', ')}</p>}
@@ -72,6 +74,16 @@ export default function MyDay() {
     </>
   )
 }
+
+/** What one must know before touching the skin or mixing the colour. */
+const Caution = ({ care: c }: { care: NonNullable<Work['care']> }) => (
+  <div className="mt-2 space-y-1.5">
+    {c.allergy && <p className="flex items-start gap-2 bg-bad-wash px-3 py-1.5 font-medium text-bad"><TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden />{tr('এলার্জি', 'Allergy')}: {c.allergy}</p>}
+    {c.test && <p className={cx('px-3 py-1.5 text-sm font-medium', c.test === 'ok' ? 'bg-ok-wash text-ok' : c.test === 'reaction' ? 'bg-bad-wash text-bad' : 'bg-wait-wash text-wait')}>{testWord(c.test)}</p>}
+    {c.skin && <p className="text-sm">{tr('ত্বক ও চুল', 'Skin and hair')}: {c.skin}</p>}
+    {c.formula && <p className="border-l-4 border-accent pl-2 text-sm"><span className="font-medium">{tr(`শেষ ফর্মুলা, ${date(c.formula.day, true)}`, `Last formula, ${date(c.formula.day, true)}`)}</span><span className="block whitespace-pre-line">{c.formula.text}</span></p>}
+  </div>
+)
 
 /** At the end of the work: as the recipe says, or as it was weighed. */
 function Weigh({ item, end, goods, onClose, onEnd }: { item: Work; end: boolean; goods: Good[]; onClose: () => void; onEnd: () => Promise<unknown> }) {

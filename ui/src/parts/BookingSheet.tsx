@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, MapPin, MessageCircle, Pencil, Play, ReceiptText, RotateCcw, UserX, X } from 'lucide-react'
+import { Check, MapPin, MessageCircle, Pencil, Play, ReceiptText, RotateCcw, TriangleAlert, UserX, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { get, post } from '../lib/api'
@@ -8,10 +8,10 @@ import { clock, dayLabel, minutes, num, phone, taka, today } from '../lib/format
 import { tr } from '../lib/i18n'
 import { bookingText, share } from '../lib/share'
 import type { Booking } from '../lib/types'
-import { eventWord, lengthWord } from '../lib/words'
+import { eventWord, lengthWord, testWord } from '../lib/words'
 import { DepositCheck } from './DepositCheck'
 import { PaySheet } from './Pay'
-import { Ask, Button, Loading, Row, Rows, Sheet, StatusTag, Tag, useToast, useWork } from './ui'
+import { Ask, Button, cx, Loading, Row, Rows, Sheet, StatusTag, Tag, useToast, useWork } from './ui'
 
 export function BookingSheet({ id, seed, onClose }: { id: number; seed?: Booking; onClose: () => void }) {
   const boot = useBoot()
@@ -48,6 +48,9 @@ export function BookingSheet({ id, seed, onClose }: { id: number; seed?: Booking
       </div>
       <p className="text-lg font-semibold">{dayLabel(b.day)}, {clock(b.starts_at)}</p>
       {b.customer?.phone && <p><a href={`tel:${b.customer.phone}`} className="font-medium text-brand underline underline-offset-2">{phone(b.customer.phone)}</a></p>}
+      {b.customer && <p><Link to={`/customers/${b.customer.id}`} className="text-sm font-medium text-brand underline underline-offset-2">{tr('কাস্টমারের পাতা', 'Page of the customer')}</Link></p>}
+      {b.allergy && <p className="mt-2 flex items-start gap-2 bg-bad-wash px-3 py-2 font-medium text-bad"><TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden />{tr('এলার্জি', 'Allergy')}: {b.allergy}</p>}
+      {b.test && <p className={cx('mt-2 px-3 py-2 text-sm font-medium', b.test === 'ok' ? 'bg-ok-wash text-ok' : b.test === 'reaction' ? 'bg-bad-wash text-bad' : 'bg-wait-wash text-wait')}>{testWord(b.test)}</p>}
       {b.cancel_reason && <p className="mt-1 text-sm text-bad">{tr('কারণ', 'Reason')}: {b.cancel_reason}</p>}
       {b.want_gender && <p className="mt-1 text-sm text-soft">{b.want_gender === 'female' ? tr('নারী স্টাফ চেয়েছেন', 'Wants a woman') : tr('পুরুষ স্টাফ চেয়েছেন', 'Wants a man')}</p>}
       {b.event && <p className="mt-2 border-l-4 border-brand bg-white px-3 py-2"><Link to={`/bridal/${b.event.file_id}`} className="font-semibold text-brand underline underline-offset-2">{tr(`ব্রাইডাল ফাইল, ${eventWord(b.event.kind)}`, `Bridal file, ${eventWord(b.event.kind)}`)}</Link><span className="block text-sm text-soft">{tr('সার্ভিস, তারিখ, টাকা ও বাতিল ফাইল থেকে হয়।', 'Services, date, money and cancelling are in the file.')}</span></p>}

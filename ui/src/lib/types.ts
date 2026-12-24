@@ -2,7 +2,7 @@ export type Role = 'owner' | 'manager' | 'reception' | 'staff'
 export type Status = 'requested' | 'confirmed' | 'serving' | 'done' | 'cancelled' | 'no_show'
 export type Length = 'short' | 'medium' | 'long' | 'extra'
 export type Level = 'junior' | 'senior' | 'expert'
-export type Method = 'cash' | 'bkash' | 'nagad' | 'rocket' | 'card' | 'bank' | 'advance'
+export type Method = 'cash' | 'bkash' | 'nagad' | 'rocket' | 'card' | 'bank' | 'advance' | 'gift' | 'pass'
 export type Gender = 'female' | 'male'
 export type Hours = ({ from: number; to: number } | null)[]
 
@@ -42,6 +42,10 @@ export interface Service {
   is_active: boolean
   sort: number
   prices: { length: string; level: string; price: number }[]
+  /** After so many days it is time again. */
+  again_days: number | null
+  /** Needs a test on the skin first. */
+  patch_test: boolean
 }
 export interface Place { id: number; name: string; kind: 'chair' | 'room'; is_active: boolean; sort: number }
 export type Unit = 'piece' | 'g' | 'ml'
@@ -73,7 +77,25 @@ export interface Settings {
   commission_on: 'net' | 'gross'
   clock: 'counter' | 'any' | 'off'
   manager_pay: boolean
+  vat: { on: boolean; rate: number; inside: boolean; bin: string | null }
+  points: { on: boolean; per: number; refer: number; referred: number }
+  topups: { from: number; points: number }[]
+  gift_months: number
+  away_days: number
+  alerts: { void: boolean; refund: boolean; discount: number | null; cash: number | null }
 }
+/** What can be bought and is used later: so many services, or a membership. */
+export interface Plan { id: number; kind: 'pass' | 'member'; name: string; price: number; days: number | null; items: { service_id: number; qty: number }[] | null; discount: number; products_too: boolean; is_active: boolean }
+export interface OfferRule { name: string; percent: number | null; amount: number | null; min_total: number; service_ids: number[] | null; who: 'all' | 'birthday' | 'new'; from_day: string | null; to_day: string | null; weekdays: number[] | null; from_min: number | null; to_min: number | null }
+export interface Offer extends OfferRule { id: number; is_online: boolean; is_active: boolean }
+export interface PassItem { id: number; service_id: number; name: string; qty: number; left: number; worth: number }
+/** What somebody bought, with the terms of that day. */
+export interface Pass { id: number; kind: 'pass' | 'member'; name: string; price: number; discount: number; products_too: boolean; status: 'live' | 'ended' | 'void' | 'returned'; bill_id: number; starts_on: string; ends_on: string | null; left: number; items: PassItem[] }
+export interface GiftCard { id: number; code: string; value: number; left: number; to_name: string | null; message: string | null; ends_on: string | null; status: 'live' | 'ended' | 'void' | 'returned'; bill_id: number }
+/** What a bill needs to know about a customer. */
+export interface Wallet { advance: number; due: number; points: number; member: { name: string; discount: number; products_too: boolean; ends_on: string } | null; passes: Pass[]; birthday: boolean; new: boolean; allergy: string | null }
+export interface CarePhoto { id: number; uuid: string; kind: 'before' | 'after'; consent: 'record' | 'promo'; consent_at: string | null; service_id: number | null; day: string | null; note: string | null; is_shown: boolean }
+export interface BranchRow { id: number; name: string; address: string | null; phone: string | null; is_active: boolean }
 export interface Terms { cancel: string; change: string; refund: string }
 /** Where the salon goes to: what the way costs and how long it takes. */
 export interface AreaRow { id: number; name: string; charge: number; travel_min: number; is_active: boolean }
@@ -84,14 +106,16 @@ export interface Boot {
   brand: Brand
   salon: { name: string; kind: string; phone: string | null; address: string | null; logo: string | null; demo: boolean }
   running: boolean
-  branch: { id: number; name: string; hours: Hours; closed_dates: string[] }
+  branch: { id: number; name: string; hours: Hours; closed_dates: string[]; address: string | null; phone: string | null }
+  /** Only for the owner, who may go from one to another. */
+  branches: BranchRow[]
   members: Member[]
   // Only for the counter: owner, manager, reception.
   settings: Settings
   /** Services that wait for a product of which only expired stock is left, with its name. */
   stopped: Record<number, string>
   /** What somebody should look at: things not brought back, stock and papers. */
-  alerts: { rentals: number; stock?: number; papers?: number }
+  alerts: { rentals: number; stock?: number; papers?: number; cheques?: number; notices?: number }
   slug: string
   share: boolean
   texts: Record<ShareEvent, string>
@@ -104,11 +128,13 @@ export interface Boot {
   bridal_files: boolean
   areas: AreaRow[]
   packages: Package[]
+  plans: Plan[]
+  offers: Offer[]
   auto?: ('sms' | 'whatsapp')[]
   tv_key: string
   package?: { name: string | null; trial: boolean; status: string | null; ends_at: number | null; url: string } | null
 }
-export type ShareEvent = 'confirm' | 'reminder' | 'receipt' | 'due' | 'quote' | 'instalment' | 'rate' | 'rental'
+export type ShareEvent = 'confirm' | 'reminder' | 'receipt' | 'due' | 'quote' | 'instalment' | 'rate' | 'rental' | 'gift' | 'pass' | 'away' | 'again' | 'birthday'
 export interface Customer {
   id: number
   name: string
@@ -116,6 +142,9 @@ export interface Customer {
   gender: Gender | null
   note: string | null
   is_blocked: boolean
+  /** Month and day: 12-24. */
+  birthday?: string | null
+  wants_offers?: boolean
   visits?: number
   last_visit?: string | null
 }
@@ -156,6 +185,9 @@ export interface Booking {
   /** What a bride agreed to pay for this event. */
   agreed?: { gross: number; discount: number; charge: number; total: number } | null
   bill_id?: number | null
+  allergy?: string | null
+  /** How the last patch test went, when one of the services needs one. */
+  test?: 'waiting' | 'ok' | 'reaction' | 'none' | null
   advance?: number
   no_shows?: number
 }
@@ -247,14 +279,19 @@ export interface BillHead {
   subtotal: number
   discount: number
   tips: number
+  vat?: number
   total: number
   paid: number
   refunded: number
   due: number
   was_offline: boolean
 }
-export interface BillLine { id: number; service_id?: number | null; uses?: Use[]; kind: 'service' | 'product' | 'travel' | 'fee' | 'rental'; name: string; qty: number; unit_price: number; discount: number; total: number; refunded: number; staff: { member_id: number; name: string; share: number }[]; redos?: { day: string; by: string; reason: string }[] }
+export interface BillLine { id: number; service_id?: number | null; uses?: Use[]; added?: number; by_pass?: boolean; kind: 'service' | 'product' | 'travel' | 'fee' | 'rental' | 'pass' | 'member' | 'gift'; name: string; qty: number; unit_price: number; discount: number; total: number; refunded: number; staff: { member_id: number; name: string; share: number }[]; redos?: { day: string; by: string; reason: string }[] }
 export interface Bill extends BillHead {
+  /** The part of the VAT that came on top of the prices. */
+  added: number
+  offers: { kind: 'member' | 'offer' | 'points'; name: string; amount: number }[]
+  cards: GiftCard[]
   booking_id: number | null
   discount_reason: string | null
   void_reason: string | null
