@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Login;
+use App\Models\Member;
+use App\Models\Salon;
+use App\Services\Doors;
+use App\Services\Hub;
+use App\Support\Platform;
+use App\Support\Tenant;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response as Answer;
+use Throwable;
+
+/** The page that loads the app, the way in from the shop, and the pictures. */
+class EntryController extends Controller
+{
+    public function __construct(private readonly Hub $hub, private readonly Doors $doors) {}
+
+    public function app(): Response
+    {
+        $files = json_decode((string) @file_get_contents(public_path('build/.vite/manifest.json')), true)['src/main.tsx'] ?? null;
+        abort_if($files === null, 503, 'The app has not been built. Run npm run build in ui/.');
+
+        return response()->view('app', ['brand' => Platform::brand(), 'files' => $files])->header('Cache-Control', 'no-cache')->header('X-Frame-Options', 'SAMEORIGIN')->header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    }
+
+    /** Off to the shop, where the visitor signs in with Google, Facebook or e-mail. */
+    public function login(Request $request): RedirectResponse
+    {
+        abort_unless($this->hub->ready(), 503, 'The connection with the account server is not set up.');
+        $here = $this->doors->find($request);
+        if ($here && $here->device_id === null && (! $request->filled('as') || (int) $request->query('as') === Tenant::member()->hub_user_id)) {
+            return redirect('/');
+        }
+        $request->session()->put('state', $state = Str::random(40));
+
+        return redirect()->away($this->hub->page('open', ['state' => $state]));
+    }
+
+    /** Back from the shop with a code that works once. */
+    public function sso(Request $request): RedirectResponse
+    {
+        $state = $request->session()->pull('state');
+        if (! is_string($state) || ! hash_equals($state, (string) $request->query('state'))) {
+            return redirect('/login');
+        }
+        try {
+            $answer = $this->hub->call('session', ['code' => (string) $request->query('code')]);
+        } catch (Throwable $e) {
+            Log::warning('Sign-in was not finished: '.$e->getMessage());
+
+            return redirect('/?problem=signin');
+        }
+        $salon = Salon::where('hub_user_id', $answer['user']['id'])->first();
+        if ($salon === null) {
+            return redirect()->away($this->hub->page('start'));
+        }
+        $salon->update(['access' => $answer['access'], 'access_checked_at' => now()]);
+        Tenant::use($salon);
+        $member = Member::where('hub_user_id', $answer['user']['id'])->firstOrFail();
+
+        return $this->enter($member, $request);
+    }
+
+    /** A demo salon, only where SALON_DEMO is on. */
+    public function demo(Request $request, string $kind): RedirectResponse
+    {
+        abort_unless(config('salon.demo'), 404);
+        $salon = Salon::where('is_demo', true)->where('kind', $kind)->firstOrFail();
+        Tenant::use($salon);
+
+        return $this->enter(Member::where('role', in_array($request->query('as'), ['reception', 'staff', 'manager'], true) ? $request->query('as') : 'owner')->where('is_active', true)->firstOrFail(), $request);
+    }
+
+    private function enter(Member $member, Request $request): RedirectResponse
+    {
+        Login::where('expires_at', '<', now())->delete();
+        [, $key] = $this->doors->open($member, $request);
+        $path = parse_url((string) config('app.url'), PHP_URL_PATH) ?: '/';
+
+        return redirect('/')->withCookie(cookie(Doors::KEY, $key, 60 * 24 * 30, $path, null, null, true, false, 'lax'));
+    }
+
+    // ------------------------------------------------------------------ pictures
+
+    /** The logo of the product. The name of the file changes with its content, so it can be kept for ever. */
+    public function brand(string $file): Answer
+    {
+        return $this->picture("brand/$file");
+    }
+
+    /** The logo and the payment QR of a salon, which customers see on the booking page. */
+    public function media(string $salon, string $file): Answer
+    {
+        return $this->picture("salons/$salon/$file");
+    }
+
+    private function picture(string $path): Answer
+    {
+        abort_unless(Storage::disk('local')->exists($path), 404);
+        $type = str_ends_with($path, '.svg') ? 'image/svg+xml' : 'image/png';
+
+        // An SVG opened by itself is a page. This keeps it a picture.
+        return response((string) Storage::disk('local')->get($path), 200, ['Content-Type' => $type, 'Cache-Control' => 'public, max-age=31536000, immutable', 'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox"]);
+    }
+
+    /** So the app can be put on the home screen, with the name and icon that count now. */
+    public function manifest(): Answer
+    {
+        $brand = Platform::brand();
+        $icon = $brand['pictures']['icon'];
+
+        return response()->json(['name' => $brand['name'], 'short_name' => $brand['name'], 'start_url' => url('/'), 'scope' => rtrim(url('/'), '/').'/', 'display' => 'standalone', 'background_color' => $brand['colours']['ground'], 'theme_color' => $brand['colours']['main'],
+            'icons' => $icon ? [['src' => $icon, 'sizes' => 'any', 'type' => str_ends_with($icon, '.svg') ? 'image/svg+xml' : 'image/png']] : [['src' => url('icon.svg'), 'sizes' => 'any', 'type' => 'image/svg+xml'], ['src' => url('icon-512.png'), 'sizes' => '512x512', 'type' => 'image/png']],
+        ])->header('Content-Type', 'application/manifest+json')->header('Cache-Control', 'no-cache');
+    }
+}

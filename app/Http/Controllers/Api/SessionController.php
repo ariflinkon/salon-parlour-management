@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Exceptions\Refused;
+use App\Http\Controllers\Controller;
+use App\Models\Device;
+use App\Models\Member;
+use App\Models\Place;
+use App\Models\Product;
+use App\Models\Salon;
+use App\Models\Service;
+use App\Models\ServiceCategory;
+use App\Services\Doors;
+use App\Services\Hub;
+use App\Support\Defaults;
+use App\Support\Platform;
+use App\Support\Show;
+use App\Support\Tenant;
+use App\Support\Texts;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Str;
+
+/** Who is here, what the app needs to start, and the PIN door. */
+class SessionController extends Controller
+{
+    public function __construct(private readonly Doors $doors, private readonly Hub $hub) {}
+
+    /** For the door: the brand, and the people of this device when it is known. */
+    public function door(Request $request): JsonResponse
+    {
+        $device = $this->doors->device($request);
+
+        return response()->json(['brand' => Platform::brand(), 'demo' => (bool) config('salon.demo'), 'device' => $device ? ['name' => $device->name, 'salon' => Tenant::salon()->name, 'logo' => Tenant::salon()->logoUrl(), 'people' => Doors::people($device)] : null]);
+    }
+
+    /** Lets this device in with the code the owner made. */
+    public function join(Request $request): JsonResponse
+    {
+        $data = $request->validate(['code' => 'required|string|max:40']);
+        $device = Device::withoutGlobalScopes()->where('join_code', Doors::hash(strtoupper(trim($data['code']))))->where('join_until', '>', now())->first()
+            ?? throw new Refused('JOIN', 'কোডটি ঠিক নেই বা মেয়াদ শেষ। মালিকের কাছ থেকে নতুন কোড নিন।', 'The code is wrong or too old. Ask the owner for a new one.');
+        Tenant::use(Salon::findOrFail($device->salon_id));
+        $key = Str::random(48);
+        $device->update(['token' => Doors::hash($key), 'join_code' => null, 'join_until' => null, 'seen_at' => now()]);
+
+        return $this->withKey($request, Doors::DEVICE, $key, 60 * 24 * 365, ['device' => ['name' => $device->name, 'salon' => Tenant::salon()->name, 'logo' => Tenant::salon()->logoUrl(), 'people' => Doors::people($device)]]);
+    }
+
+    public function pin(Request $request): JsonResponse
+    {
+        $device = $this->doors->device($request) ?? throw new Refused('DEVICE', 'এই ডিভাইস এখনো যুক্ত করা হয়নি।', 'This device has not been let in yet.', 401);
+        $data = $request->validate(['member_id' => 'required|integer', 'pin' => 'required|digits_between:4,6']);
+        $member = $this->doors->pin($device, $data['member_id'], $data['pin']);
+        [, $key] = $this->doors->open($member, $request, $device);
+
+        return $this->withKey($request, Doors::KEY, $key, 60 * 24 * 30, ['ok' => true]);
+    }
+
+    public function leave(Request $request): JsonResponse
+    {
+        $member = Tenant::member();
+        $request->attributes->get('login')->delete();
+        Cookie::queue(Cookie::forget(Doors::KEY, $this->path()));
+
+        // Somebody who came from the shop's sign-in is signed out there too, or one click would open the salon again.
+        return response()->json(['next' => $member->hub_user_id && $this->hub->ready() && $request->attributes->get('login')->device_id === null && ! $request->bearerToken() ? $this->hub->closeUrl($member->hub_user_id) : null]);
+    }
+
+    /** Everything the app keeps to work with, also without internet. */
+    public function boot(Request $request): JsonResponse
+    {
+        [$salon, $member] = [Tenant::salon(), Tenant::member()];
+        $desk = $member->hasRole('owner', 'manager', 'reception');
+        $all = [
+            'me' => ['id' => $member->id, 'name' => $member->name, 'role' => $member->role, 'by_pin' => $request->attributes->get('login')->device_id !== null],
+            'brand' => Platform::brand(),
+            'salon' => ['name' => $salon->name, 'kind' => $salon->kind, 'phone' => $salon->phone, 'address' => $salon->address, 'logo' => $salon->logoUrl(), 'demo' => $salon->is_demo],
+            'running' => $salon->isRunning(),
+            'branch' => ['id' => Tenant::branch()->id, 'name' => Tenant::branch()->name, 'hours' => Tenant::branch()->hours, 'closed_dates' => Tenant::branch()->closed_dates ?? []],
+            'members' => Member::with('services:id')->orderBy('sort')->orderBy('id')->get()->map(fn (Member $m) => $desk ? Show::member($m, $member->hasRole('owner', 'manager')) : ['id' => $m->id, 'name' => $m->name])->all(),
+        ];
+        if ($desk) {
+            $allowed = Platform::allowed($salon);
+            $all += [
+                'settings' => collect(Defaults::SETTINGS)->keys()->mapWithKeys(fn (string $key): array => [$key => $salon->setting($key)])->all(),
+                'slug' => $salon->slug, 'share' => isset($allowed['share']), 'texts' => Texts::ALL,
+                'categories' => ServiceCategory::orderBy('sort')->orderBy('id')->get(['id', 'name', 'name_en', 'sort']),
+                'services' => Service::with('prices')->orderBy('sort')->orderBy('id')->get()->map(Show::service(...))->all(),
+                'places' => Place::orderBy('sort')->orderBy('id')->get(['id', 'name', 'kind', 'is_active', 'sort']),
+                'products' => Product::withSum('moves as stock', 'qty')->orderBy('name')->get()->map(fn (Product $p): array => ['id' => $p->id, 'name' => $p->name, 'barcode' => $p->barcode, 'price' => $p->price, 'is_active' => $p->is_active, 'stock' => (int) $p->stock]),
+            ];
+            // Only a salon that has an automatic channel hears that there are any.
+            $auto = array_values(array_diff(array_keys($allowed), ['share']));
+            $auto && $all['auto'] = $auto;
+        }
+        if ($member->hasRole('owner')) {
+            $all += ['tv_key' => $salon->tv_key, 'package' => $salon->is_demo ? null : ['name' => $salon->access['plan_name'] ?? null, 'trial' => $salon->access['trial'] ?? false, 'status' => $salon->access['status'] ?? null, 'ends_at' => $salon->access['ends_at'] ?? null, 'url' => $this->hub->page('plans')]];
+        } elseif ($desk) {
+            $all['tv_key'] = $salon->tv_key;
+        }
+
+        return response()->json($all);
+    }
+
+    /** A phone app keeps the key itself; a browser gets a cookie that scripts cannot read. @param array<string, mixed> $body */
+    private function withKey(Request $request, string $name, string $key, int $minutes, array $body): JsonResponse
+    {
+        if ($request->header('X-Salon-App') === '1') {
+            return response()->json($body + ['key' => $key]);
+        }
+
+        return response()->json($body)->withCookie(cookie($name, $key, $minutes, $this->path(), null, null, true, false, 'lax'));
+    }
+
+    private function path(): string
+    {
+        return parse_url((string) config('app.url'), PHP_URL_PATH) ?: '/';
+    }
+}

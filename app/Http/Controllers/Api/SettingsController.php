@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Exceptions\Refused;
+use App\Http\Controllers\Controller;
+use App\Models\Audit;
+use App\Models\Device;
+use App\Models\Login;
+use App\Models\Message;
+use App\Models\Salon;
+use App\Services\Doors;
+use App\Support\Audits;
+use App\Support\Defaults;
+use App\Support\Phone;
+use App\Support\Picture;
+use App\Support\Platform;
+use App\Support\Tenant;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+/** The salon itself. Only the owner. */
+class SettingsController extends Controller
+{
+    public function salon(Request $request): JsonResponse
+    {
+        $salon = Tenant::salon();
+        $data = $request->validate(['name' => 'sometimes|required|string|max:120', 'phone' => 'sometimes|nullable|string|max:20', 'address' => 'sometimes|nullable|string|max:300', 'slug' => ['sometimes', 'required', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/']]);
+        if (isset($data['slug']) && Salon::where('slug', $data['slug'])->whereKeyNot($salon->id)->exists()) {
+            throw new Refused('SLUG_TAKEN', 'এই ঠিকানা আরেকজন নিয়েছেন।', 'Somebody else has this address.', 409);
+        }
+        isset($data['phone']) && $data['phone'] = Phone::clean($data['phone']) ?? $data['phone'];
+        $salon->update($data);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function save(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'receipt_size' => 'sometimes|in:58,80,a4', 'receipt_note' => 'sometimes|nullable|string|max:200', 'discount_limit' => 'sometimes|array:reception,manager', 'discount_limit.*' => 'integer|between:0,10000',
+            'online' => 'sometimes|boolean', 'online_prices' => 'sometimes|boolean', 'online_staff' => 'sometimes|boolean', 'online_days' => 'sometimes|integer|between:1,90', 'online_notice' => 'sometimes|integer|between:0,2880',
+            'online_note' => 'sometimes|nullable|string|max:500', 'deposit' => 'sometimes|integer|between:0,10000000', 'step' => 'sometimes|in:5,10,15,20,30,60', 'wallets' => 'sometimes|array:bkash,nagad', 'wallets.*' => 'nullable|string|max:20',
+        ]);
+        $salon = Tenant::salon();
+        if (isset($data['wallets'])) {
+            foreach ($data['wallets'] as $name => $number) {
+                $data['wallets'][$name] = filled($number) ? (Phone::clean($number) ?? throw new Refused('PHONE', 'মোবাইল নম্বরটি ঠিক নেই। ১১ সংখ্যার নম্বর দিন।', 'The mobile number is not right. Enter 11 digits.')) : null;
+            }
+            // Money of customers goes to these numbers, so a change is written down.
+            Audits::note('settings.wallets', null, $data['wallets']);
+            $data['wallets'] += $salon->setting('wallets') + Defaults::SETTINGS['wallets'];
+        }
+        $salon->update(['settings' => $data + $salon->settings]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function hours(Request $request): JsonResponse
+    {
+        $data = $request->validate(['hours' => 'required|array|size:7', 'hours.*' => 'nullable|array', 'hours.*.from' => 'required_with:hours.*|integer|between:0,1435', 'hours.*.to' => 'required_with:hours.*|integer|between:5,1440|gt:hours.*.from',
+            'closed_dates' => 'present|array|max:100', 'closed_dates.*' => 'date_format:Y-m-d']);
+        Tenant::branch()->update(['hours' => array_values($data['hours']), 'closed_dates' => array_values(array_unique($data['closed_dates']))]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** The logo of the salon, or the picture of its Bangla QR. */
+    public function picture(Request $request, string $which): JsonResponse
+    {
+        $salon = Tenant::salon();
+        $request->validate(['file' => 'nullable|file|max:4096']);
+        $file = $request->file('file');
+        $name = $file ? Picture::keep($file->get(), "salons/{$salon->uuid}", $which === 'logo' ? 600 : 1000) : null;
+        if ($which === 'logo') {
+            $salon->update(['logo' => $name]);
+        } else {
+            Audits::note('settings.qr', null, ['file' => $name]);
+            $salon->update(['settings' => ['wallets' => ['qr' => $name] + $salon->setting('wallets')] + $salon->settings]);
+        }
+
+        return response()->json(['url' => $name ? url("media/{$salon->uuid}/$name") : null]);
+    }
+
+    // ------------------------------------------------------------------ devices
+
+    public function devices(): JsonResponse
+    {
+        return response()->json(['devices' => Device::with('member')->whereNotNull('token')->orderByDesc('seen_at')->get()->map(fn (Device $d): array => ['id' => $d->id, 'name' => $d->name, 'member' => $d->member?->name, 'seen_at' => $d->seen_at?->format('Y-m-d\TH:i')])->all()]);
+    }
+
+    /** A code that lets one device in, for half an hour. */
+    public function addDevice(Request $request): JsonResponse
+    {
+        $data = $request->validate(['name' => 'required|string|max:80', 'member_id' => ['nullable', 'integer', self::own('members')]]);
+        // Without letters and digits that look alike.
+        $code = implode('', array_map(fn () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[random_int(0, 31)], range(1, 8)));
+        Device::whereNull('token')->where('join_until', '<', now())->delete();
+        Device::create($data + ['join_code' => Doors::hash($code), 'join_until' => now()->addMinutes(30)]);
+        Audits::note('device.add', $data['name']);
+
+        return response()->json(['code' => $code, 'url' => url("join/$code")], 201);
+    }
+
+    public function dropDevice(Device $device): JsonResponse
+    {
+        Audits::note('device.remove', $device->name);
+        Login::where('device_id', $device->id)->delete();
+        $device->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function newTvKey(): JsonResponse
+    {
+        Tenant::salon()->update(['tv_key' => $key = Str::random(32)]);
+
+        return response()->json(['tv_key' => $key]);
+    }
+
+    public function audits(): JsonResponse
+    {
+        return response()->json(['rows' => Audit::with('member')->orderByDesc('id')->limit(200)->get()->map(fn (Audit $a): array => ['id' => $a->id, 'at' => $a->created_at->format('Y-m-d\TH:i'), 'who' => $a->member?->name, 'action' => $a->action, 'subject' => $a->subject, 'details' => $a->details])->all()]);
+    }
+
+    /** Only for a salon that has an automatic channel. Without one this address does not exist. */
+    public function messages(): JsonResponse
+    {
+        $allowed = array_diff_key(Platform::allowed(Tenant::salon()), ['share' => 1]);
+        abort_if($allowed === [], 404);
+        $month = now()->format('Y-m');
+
+        return response()->json(['month' => $month, 'channels' => collect($allowed)->map(fn (array $rule, string $name): array => ['channel' => $name, 'quota' => $rule['quota'], 'used' => Message::where(['channel' => $name, 'month' => $month])->whereNotIn('state', ['failed', 'test'])->count()])->values()]);
+    }
+}

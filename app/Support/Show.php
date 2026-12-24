@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Bill;
+use App\Models\BillItem;
+use App\Models\Booking;
+use App\Models\BookingItem;
+use App\Models\Customer;
+use App\Models\Member;
+use App\Models\Service;
+use App\Models\Token;
+
+/** What the app is told about each thing. A phone number leaves only through customer(), which staff never reach. */
+class Show
+{
+    private const TIME = 'Y-m-d\TH:i';
+
+    /** @return array<string, mixed>|null */
+    public static function customer(?Customer $customer): ?array
+    {
+        if ($customer === null) {
+            return null;
+        }
+        $all = ['id' => $customer->id, 'name' => $customer->name];
+
+        return self::seesPhones() ? $all + ['phone' => $customer->phone, 'gender' => $customer->gender, 'note' => $customer->note, 'is_blocked' => $customer->is_blocked] : $all;
+    }
+
+    public static function seesPhones(): bool
+    {
+        return Tenant::member()?->hasRole('owner', 'manager', 'reception') ?? false;
+    }
+
+    /** @return array<string, mixed> */
+    public static function booking(Booking $booking): array
+    {
+        return [
+            'id' => $booking->id, 'uuid' => $booking->uuid, 'code' => $booking->code, 'source' => $booking->source, 'status' => $booking->status, 'day' => $booking->day->format('Y-m-d'),
+            'starts_at' => $booking->starts_at->format(self::TIME), 'ends_at' => $booking->ends_at->format(self::TIME), 'want_gender' => $booking->want_gender, 'note' => $booking->note, 'cancel_reason' => $booking->cancel_reason,
+            'series' => $booking->series !== null, 'reminded_at' => $booking->reminded_at?->format(self::TIME), 'version' => $booking->version ?? 1, 'customer' => self::customer($booking->customer),
+            'items' => $booking->items->map(self::item(...))->all(),
+            'deposits' => self::seesPhones() && $booking->relationLoaded('deposits') ? $booking->deposits->map(fn ($d): array => ['id' => $d->id, 'method' => $d->method, 'trx' => $d->trx, 'amount' => $d->amount, 'status' => $d->status])->all() : [],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function item(BookingItem $item): array
+    {
+        return ['id' => $item->id, 'service_id' => $item->service_id, 'name' => $item->name, 'member_id' => $item->member_id, 'place_id' => $item->place_id, 'length' => $item->length, 'starts_at' => $item->starts_at->format(self::TIME),
+            'work_min' => $item->work_min, 'wait_min' => $item->wait_min, 'finish_min' => $item->finish_min] + (self::seesPhones() ? ['price' => $item->price] : []);
+    }
+
+    /** @return array<string, mixed> */
+    public static function token(Token $token, ?int $wait = null): array
+    {
+        return ['id' => $token->id, 'uuid' => $token->uuid, 'number' => $token->number, 'name' => $token->customer?->name ?? $token->name, 'customer' => self::customer($token->customer), 'services' => $token->services, 'member_id' => $token->member_id,
+            'want_gender' => $token->want_gender, 'status' => $token->status, 'wait' => $wait, 'created_at' => $token->created_at->format(self::TIME), 'called_at' => $token->called_at?->format(self::TIME), 'booking_id' => $token->booking_id];
+    }
+
+    /** @return array<string, mixed> */
+    public static function service(Service $service): array
+    {
+        return ['id' => $service->id, 'category_id' => $service->service_category_id, 'name' => $service->name, 'name_en' => $service->name_en, 'work_min' => $service->work_min, 'wait_min' => $service->wait_min, 'finish_min' => $service->finish_min,
+            'place' => $service->place, 'price' => $service->price, 'price_by' => $service->price_by, 'is_online' => $service->is_online, 'is_active' => $service->is_active, 'sort' => $service->sort,
+            'prices' => $service->prices->map(fn ($p): array => ['length' => $p->length, 'level' => $p->level, 'price' => $p->price])->all()];
+    }
+
+    /** @return array<string, mixed> */
+    public static function member(Member $member, bool $private = false): array
+    {
+        return ['id' => $member->id, 'name' => $member->name, 'role' => $member->role, 'gender' => $member->gender, 'level' => $member->level, 'takes_bookings' => $member->takes_bookings, 'is_active' => $member->is_active, 'hours' => $member->hours,
+            'sort' => $member->sort, 'service_ids' => $member->services->modelKeys()] + ($private ? ['phone' => $member->phone, 'has_pin' => $member->pin !== null] : []);
+    }
+
+    /** @return array<string, mixed> */
+    public static function bill(Bill $bill, bool $whole = true): array
+    {
+        $head = ['id' => $bill->id, 'uuid' => $bill->uuid, 'number' => $bill->number, 'status' => $bill->status, 'issued_at' => $bill->issued_at->format(self::TIME), 'customer' => self::customer($bill->customer), 'subtotal' => $bill->subtotal, 'discount' => $bill->discount,
+            'tips' => $bill->tips, 'total' => $bill->total, 'paid' => $bill->paid(), 'refunded' => $bill->refunded(), 'due' => $bill->due(), 'was_offline' => $bill->was_offline];
+
+        return $whole ? $head + [
+            'booking_id' => $bill->booking_id, 'discount_reason' => $bill->discount_reason, 'void_reason' => $bill->void_reason, 'voided_at' => $bill->voided_at?->format(self::TIME), 'made_by' => $bill->maker?->name,
+            'items' => $bill->items->map(fn (BillItem $i): array => ['id' => $i->id, 'kind' => $i->kind, 'name' => $i->name, 'qty' => $i->qty, 'unit_price' => $i->unit_price, 'discount' => $i->discount, 'total' => $i->total,
+                'refunded' => (int) $bill->refunds->where('bill_item_id', $i->id)->sum('amount'), 'staff' => $i->shares->map(fn ($s): array => ['member_id' => $s->member_id, 'name' => $s->member->name, 'share' => $s->share])->all()])->all(),
+            'tip_lines' => $bill->tipLines->map(fn ($t): array => ['member_id' => $t->member_id, 'name' => $t->member->name, 'amount' => $t->amount])->all(),
+            'payments' => $bill->payments->map(fn ($p): array => ['id' => $p->id, 'kind' => $p->kind, 'method' => $p->method, 'amount' => $p->amount, 'trx' => $p->trx, 'at' => $p->created_at->format(self::TIME)])->all(),
+        ] : $head;
+    }
+}
