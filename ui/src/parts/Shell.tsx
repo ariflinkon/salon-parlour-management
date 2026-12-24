@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Armchair, BadgePercent, BellRing, Building2, Calculator, CalendarCheck, ChartNoAxesCombined, Images, NotebookPen, ShieldAlert, Smartphone, UserRoundCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Crown, FolderCheck, Gem, HandCoins, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, Star, UserRoundPlus, UsersRound, Wallet, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
+import { Armchair, BadgePercent, BellRing, Building2, Calculator, CalendarCheck, ChartColumnStacked, ChartNoAxesCombined, Images, NotebookPen, ShieldAlert, Smartphone, UserRoundCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Crown, FolderCheck, Gem, HandCoins, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, Star, UserRoundPlus, UsersRound, Wallet, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { BASE, get, keys, post } from '../lib/api'
@@ -46,6 +46,7 @@ function pages(boot: Boot, requests: number): Page[][] {
       { to: '/rentals', icon: Crown, name: tr('গয়না ও ড্রেস ভাড়া', 'Rentals'), badge: boot.alerts.rentals },
     ],
     [
+      ...(boot.helps?.includes('forecast') ? [{ to: '/forecast', icon: ChartColumnStacked, name: tr('ব্যস্ত দিনের পূর্বাভাস', 'Busy days ahead') }] : []),
       ...(isBoss(boot) ? [{ to: '/duty', icon: CalendarCheck, name: tr('হাজিরা ও ছুটি', 'Attendance and leave') }] : []),
       ...(paysStaff(boot) ? [{ to: '/pay', icon: HandCoins, name: tr('বেতন ও কমিশন', 'Wages and commission') }] : []),
       ...(isBoss(boot) ? [{ to: '/quality', icon: Star, name: tr('কাজের মান', 'Quality of work') }] : []),

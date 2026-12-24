@@ -3,7 +3,7 @@
 Cloud software for salons and beauty parlours in Bangladesh: booking board, walk-in tokens, online booking page, bridal files with quotations, home service, bills, packages and memberships, stock, commission and wages, cash, expenses and profit, and several branches. Sold on geckox.net under a name, logo and colours of its own.
 
 - **Server:** Laravel 13, PHP 8.3, MySQL or MariaDB. Runs on shared hosting. The built app is committed, so the server never needs Node.
-- **App:** React and TypeScript in `ui/`, one page that also opens without internet. The phone app of phase 6 will use the same source.
+- **App:** React and TypeScript in `ui/`, one page that also opens without internet. The phone app (Capacitor, `ui/android` and `ui/ios`) is built from the same source: [docs/app-bn.md](docs/app-bn.md) (Bangla).
 - **Accounts and packages:** geckox.net. There is no sign-in, registration or payment for a package here. See [docs/hub.md](docs/hub.md).
 - **Setting up a server:** [docs/deploy-bn.md](docs/deploy-bn.md) (Bangla).
 
@@ -21,6 +21,7 @@ With `SALON_DEMO=true`, open `/demo/ladies` or `/demo/gents`; `?as=manager`, `re
 php artisan test                   # SQLite; the race test needs MySQL (DB_CONNECTION=mysql …)
 vendor/bin/pint --test
 cd ui && npm ci && npm test && npm run build
+npm run app -- android             # the phone app, Node 24; then ./gradlew assembleDebug in ui/android
 php artisan salon:check            # locks, accounts and settings of a server; only reads
 ```
 
@@ -34,6 +35,7 @@ Commit `public/build` together with a change in `ui/`. GitHub checks that they b
 4. **An advance is a debt, not income.** It becomes income with the bill.
 5. **Roles are checked on the server.** Staff get no phone number, customer list or total, in no answer of the API.
 6. **Automatic WhatsApp, SMS and e-mail are off and invisible**, and calls for them are refused, until the super admin opens them. Nothing is ever sent from GeckoX's own number.
+7. **Pictures of customers never go to an AI.** Booking by voice sends one sentence without telephone numbers; it is off until the super admin opens it.
 
 ## Small decisions
 
@@ -116,3 +118,13 @@ Commit `public/build` together with a change in `ui/`. GitHub checks that they b
 | What is the owner told of? | Voids, refunds, discounts from 20 %, a drawer that is ৳100 off, and undone expenses; not of what they did themselves. |
 | Excel | Only the owner. A file is checked first and saved with a second press; what is wrong is listed by line. |
 | Daily backup | The whole database, sealed with `APP_KEY`, kept 14 days on the same server. It must be copied elsewhere too, and pictures are not in it. |
+| How does the owner sign in on the phone app? | In the browser of the phone, since Google and Facebook refuse windows inside an app. The app gets a code that works once, for two minutes, and only together with a secret it kept to itself (PKCE). |
+| Where are the keys of the app? | In the Keystore or Keychain. The offline store is encrypted, and Android makes no backup of it. |
+| App lock | Off until somebody sets a PIN on the page "এই ডিভাইস". It asks after a minute in the background; five wrong tries sign out. |
+| What do notifications say? | Never the name or number of a customer. The owner hears of notices, the counter of online requests, staff of their own work today and tomorrow. |
+| Receipts from the app | Drawn as a picture, because small printers know no Bangla letters. Android prints by classic Bluetooth, the iPhone only by Bluetooth LE. |
+| Buying or renewing a package in the app | Not possible there; the rules of the stores do not allow such links. |
+| Does a booking by voice book anything? | No. It fills in the form, and a person confirms. What was said is not kept, only that it was used, for the monthly limit. |
+| Which AI? | Claude (`VOICE_MODEL`, by default `claude-opus-5-6`), with an account of the product. Without a key it cannot be switched on. Demo salons do not get it. If the model declines to answer, another Claude model is asked by the service itself. |
+| How is the forecast made? | What is booked, plus what usually still came in from that far ahead on the same weekday in the last eight weeks, later weeks counting more. No AI company is asked. The page says how far off it was in the last four weeks. |
+| Feasts in the forecast | Only pointed out, not in the numbers. Eid is reckoned and can be a day off. |

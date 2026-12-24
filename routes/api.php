@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ClubController;
 use App\Http\Controllers\Api\ComebackController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DutyController;
+use App\Http\Controllers\Api\HelpController;
 use App\Http\Controllers\Api\MyController;
 use App\Http\Controllers\Api\NoticeController;
 use App\Http\Controllers\Api\PaperController;
@@ -75,6 +76,7 @@ Route::middleware(['signed-in', 'own-branch'])->group(function (): void {
         Route::controller(BookingController::class)->group(function (): void {
             Route::get('board', 'day');
             Route::get('times', 'times');
+            Route::post('bookings/heard', [HelpController::class, 'heard'])->middleware('throttle:20,1');
             Route::get('requests', 'requests');
             Route::get('reminders', 'reminders');
             Route::post('bookings', 'store');
@@ -203,6 +205,7 @@ Route::middleware(['signed-in', 'own-branch'])->group(function (): void {
 
     // -------------------------------------------------------------- the shelf, suppliers and papers
     Route::middleware('role:owner,manager')->group(function (): void {
+        Route::get('forecast', [HelpController::class, 'forecast']);
         Route::controller(StockController::class)->group(function (): void {
             Route::post('products', 'save');
             Route::put('products/{product}', 'save');

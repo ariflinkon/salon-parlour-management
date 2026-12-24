@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, House, Repeat, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, House, Mic, Repeat, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { get, put, uuid } from '../lib/api'
@@ -12,6 +12,7 @@ import type { Booking, Gender, Length } from '../lib/types'
 import { LENGTHS, lengthWord, levelWord } from '../lib/words'
 import { personBody, personError, personOf, PersonPick, ServicePick, type Person } from '../parts/pick'
 import { Bar, Body } from '../parts/Shell'
+import { VoiceSheet, type Understood } from '../parts/VoiceSheet'
 import { Area, Button, Check, Choice, cx, Field, Input, Loaded, Money, Part, Select, useToast, useWork, Whole } from '../parts/ui'
 
 interface Home { area_id: number | null; address: string; contact: string; travel_min: number | null; charge: number | null }
@@ -48,6 +49,7 @@ function Form({ old }: { old?: Booking }) {
   const at = (id: number | null): Pick<Home, 'area_id' | 'travel_min' | 'charge'> => { const a = areas.find((x) => x.id === id); return { area_id: a?.id ?? null, travel_min: a?.travel_min ?? 30, charge: a?.charge ?? 0 } }
   const [home, setHome] = useState<Home | null>(() => old?.visit ? { ...old.visit, contact: old.visit.contact ?? '' } : before?.home ? { ...before.home, contact: before.home.contact ?? '' } : boot.bridal && query.get('home') ? { ...at(areas[0]?.id ?? null), address: '', contact: '' } : null)
   const [picking, setPicking] = useState(!items.length)
+  const [speaking, setSpeaking] = useState(false)
   const first = +(query.get('member') ?? 0) || null
 
   const members = workers(boot)
@@ -69,6 +71,17 @@ function Form({ old }: { old?: Booking }) {
   useEffect(() => { if (query.get('time') && !old && !again && first && items.length === 0) setPicking(true) }, [])
 
   const need = !items.length ? tr('অন্তত একটি সার্ভিস বাছুন', 'Choose at least one service') : !person.id && !person.name.trim() && !person.phone.trim() ? tr('কাস্টমারের নাম বা নম্বর দিন', 'Enter a name or number') : personError(person) ?? (home && home.address.trim().length < 5 ? tr('বাসার ঠিকানা লিখুন', 'Enter the address') : !time ? tr('সময় বাছুন', 'Choose a time') : null)
+
+  // Only a proposal: it stands in the form, and whoever is at the counter looks at it.
+  const heard = (found: Understood) => {
+    setSpeaking(false)
+    if (found.items.length) { setItems(found.items.map((i) => ({ key: uuid(), service_id: i.service_id, member_id: i.member_id, place_id: null, length: '' }))); setPicking(false) }
+    if (found.day) setDay(found.day)
+    if (found.time) setTime(found.time)
+    if (found.name || found.phone) setPerson({ id: null, name: found.name ?? '', phone: found.phone ?? '' })
+    if (found.note) setNote(found.note)
+    say(tr('যা বোঝা গেছে বসানো হয়েছে। মিলিয়ে দেখে নিশ্চিত করুন।', 'What was understood is filled in. Check it before you confirm.'))
+  }
 
   const save = () => work(async () => {
     const body = { start: `${day}T${time}`, want_gender: gender, note: note.trim() || null, ...personBody(person),
@@ -93,6 +106,8 @@ function Form({ old }: { old?: Booking }) {
     <>
       <Bar title={old ? tr('বুকিং বদলান', 'Change the booking') : tr('নতুন বুকিং', 'New booking')} back="/" />
       <Body>
+        {!old && boot.helps?.includes('voice') && <Button icon={Mic} className="mb-5 w-full sm:w-auto" onClick={() => setSpeaking(true)}>{tr('বলে বুকিং দিন', 'Book by voice')}</Button>}
+        {speaking && <VoiceSheet onDone={heard} onClose={() => setSpeaking(false)} />}
         <div className="grid gap-x-9 grid-cols-1 desk:grid-cols-[minmax(0,1fr)_400px]">
           <div>
             <Part title={tr('সার্ভিস', 'Services')} extra={items.length > 0 && <span className="text-sm text-soft">{minutes(length)}{sum > 0 && ` · ${taka(sum)}`}</span>}>
@@ -159,6 +174,7 @@ function Form({ old }: { old?: Booking }) {
                 <Button onClick={() => setDay(addDays(day, 1))}>{tr('পরের দিন', 'Next day')}</Button>
               </div>
               <p className="mt-2 font-semibold">{dayLabel(day)}{time && `, ${clock('0000-00-00T' + time)}`}</p>
+              {!old && time && free.length > 0 && !free.includes(time) && <p className="mt-1 text-sm text-wait">{tr('এই সময়টি ফাঁকা তালিকায় নেই। নিশ্চিত করার সময় আবার দেখা হবে।', 'This time is not in the list of free times. It is checked again when you confirm.')}</p>}
               {!items.length ? <p className="mt-2 text-sm text-soft">{tr('সার্ভিস বাছলে ফাঁকা সময় দেখা যাবে।', 'Free times are shown once a service is chosen.')}</p>
                 : !online || times.error ? <p className="mt-2 rounded bg-wait-wash px-3 py-2 text-sm text-wait">{tr('ইন্টারনেট নেই, তাই ফাঁকা সময় জানা যাচ্ছে না। সময় লিখে দিন, সংযোগ ফিরলে নিশ্চিত হবে।', 'Without internet the free times are not known. Enter a time; it is confirmed when the internet is back.')}</p>
                 : times.isPending ? <p className="mt-2 text-sm text-soft">{tr('ফাঁকা সময় দেখা হচ্ছে…', 'Looking for free times…')}</p>

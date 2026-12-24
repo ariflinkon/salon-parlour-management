@@ -139,6 +139,9 @@ class SessionController extends Controller
             // Only a salon that has an automatic channel hears that there are any.
             $auto = array_values(array_diff(array_keys($allowed), ['share']));
             $auto && $all['auto'] = $auto;
+            // The same for booking by voice and the forecast; the forecast is for who plans the shifts.
+            $helps = array_values(array_filter(array_keys(Platform::helps($salon)), fn (string $help): bool => $help === 'voice' || $member->hasRole('owner', 'manager')));
+            $helps && $all['helps'] = $helps;
         }
         if ($member->hasRole('owner')) {
             $all += ['tv_key' => $salon->tv_key, 'package' => $salon->is_demo ? null : ['name' => $salon->access['plan_name'] ?? null, 'trial' => $salon->access['trial'] ?? false, 'status' => $salon->access['status'] ?? null, 'ends_at' => $salon->access['ends_at'] ?? null, 'url' => $this->hub->page('plans')]];

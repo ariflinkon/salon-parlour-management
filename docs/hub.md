@@ -25,7 +25,7 @@ Every call between the servers is signed with HMAC-SHA256 over direction, path, 
 | `sign-out` | ends the sessions of the owner's account. Devices with a PIN stay |
 | `face` | name, pictures and colours for the pages of the shop |
 | `admin/branding`, `…/save`, `…/back` | Branding page of the super admin, with the main colour in `main`. It counts for every salon at once |
-| `admin/channels`, `…/save` | the switch, the packages and the monthly number of each channel |
+| `admin/channels`, `…/save` | the switch, the packages and the monthly number of each channel, and the same for booking by voice and the forecast (`extras`) with the key of the AI account in `carriers.ai` |
 | `admin/report` | messages and cost by salon, channel and month |
 
 ## The package
@@ -37,4 +37,4 @@ Every call between the servers is signed with HMAC-SHA256 over direction, path, 
 | `max_staff` | active people of the salon |
 | `bridal` | bridal files and home service. Without it old files can still be read, paid and billed |
 | `storage_gb` | the room for pictures |
-| `max_branches` | reserved for the part that is not built yet |
+| `max_branches` | open branches of the salon |

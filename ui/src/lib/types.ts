@@ -131,6 +131,8 @@ export interface Boot {
   plans: Plan[]
   offers: Offer[]
   auto?: ('sms' | 'whatsapp')[]
+  /** Booking by voice and the forecast, where the salon has them. */
+  helps?: ('voice' | 'forecast')[]
   tv_key: string
   package?: { name: string | null; trial: boolean; status: string | null; ends_at: number | null; url: string } | null
 }

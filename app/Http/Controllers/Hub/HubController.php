@@ -129,14 +129,15 @@ class HubController extends Controller
         $show = fn (string $name, array $fields): array => ['ready' => $this->ready($name, $carriers[$name] ?? []), 'has_key' => filled($carriers[$name]['key'] ?? null)] + array_merge(array_fill_keys($fields, null), array_intersect_key($carriers[$name] ?? [], array_flip($fields)));
 
         return response()->json(['channels' => Platform::channels(), 'plans' => config('salon.plans'), 'agencies' => $this->salons()->countBy(fn (Salon $s): string => $s->access['plan'] ?? 'none')->only(config('salon.plans')),
-            'carriers' => ['sms' => $show('sms', ['url', 'method', 'fields', 'sender', 'ok']), 'whatsapp' => $show('whatsapp', ['phone_id', 'template', 'language'])]]);
+            'carriers' => ['sms' => $show('sms', ['url', 'method', 'fields', 'sender', 'ok']), 'whatsapp' => $show('whatsapp', ['phone_id', 'template', 'language']), 'ai' => $show('ai', [])], 'extras' => Platform::extras()]);
     }
 
     public function saveChannels(Request $request): JsonResponse
     {
         $data = $request->validate([
             'channels' => 'required|array:'.implode(',', Platform::CHANNELS), 'channels.*.mode' => 'required|in:off,test,on', 'channels.*.cost' => 'required|integer|between:0,100000', 'channels.*.plans' => 'required|array:'.implode(',', config('salon.plans')),
-            'channels.*.plans.*.on' => 'required|boolean', 'channels.*.plans.*.quota' => 'nullable|integer|between:0,1000000', 'carriers' => 'nullable|array:sms,whatsapp', 'carriers.sms.url' => 'nullable|url:https|max:300', 'carriers.sms.method' => 'nullable|in:GET,POST',
+            'channels.*.plans.*.on' => 'required|boolean', 'channels.*.plans.*.quota' => 'nullable|integer|between:0,1000000', 'carriers' => 'nullable|array:sms,whatsapp,ai', 'carriers.ai.key' => 'nullable|string|max:1000', 'extras' => 'nullable|array:'.implode(',', Platform::EXTRAS), 'extras.*.mode' => 'required|in:off,on',
+            'extras.*.plans' => 'required|array:'.implode(',', config('salon.plans')), 'extras.*.plans.*.on' => 'required|boolean', 'extras.*.plans.*.quota' => 'nullable|integer|between:0,1000000', 'carriers.sms.url' => 'nullable|url:https|max:300', 'carriers.sms.method' => 'nullable|in:GET,POST',
             'carriers.sms.fields' => 'nullable|string|max:1000', 'carriers.sms.sender' => 'nullable|string|max:60', 'carriers.sms.ok' => 'nullable|string|max:100', 'carriers.sms.key' => 'nullable|string|max:1000', 'carriers.whatsapp.phone_id' => 'nullable|digits_between:5,30',
             'carriers.whatsapp.template' => 'nullable|string|max:200', 'carriers.whatsapp.language' => 'nullable|string|max:10', 'carriers.whatsapp.key' => 'nullable|string|max:1000',
         ]);
@@ -150,8 +151,12 @@ class HubController extends Controller
                 throw ValidationException::withMessages(["channels.$name" => 'Fill in the account of this channel before switching it on.']);
             }
         }
+        if (($data['extras']['voice']['mode'] ?? 'off') === 'on' && ! $this->ready('ai', $carriers['ai'] ?? [])) {
+            throw ValidationException::withMessages(['extras.voice' => 'Enter the key of the AI account before switching booking by voice on.']);
+        }
         Platform::put('carriers', $carriers);
         Platform::put('channels', $data['channels'] + (Platform::get('channels') ?? []));
+        isset($data['extras']) && Platform::put('extras', $data['extras'] + (Platform::get('extras') ?? []));
 
         return $this->channels();
     }
@@ -188,7 +193,7 @@ class HubController extends Controller
     /** @param array<string, mixed> $account */
     private function ready(string $name, array $account): bool
     {
-        return collect($name === 'sms' ? ['key', 'url', 'method', 'fields'] : ['key', 'phone_id', 'template'])->every(fn (string $field): bool => filled($account[$field] ?? null));
+        return collect(['sms' => ['key', 'url', 'method', 'fields'], 'whatsapp' => ['key', 'phone_id', 'template'], 'ai' => ['key']][$name])->every(fn (string $field): bool => filled($account[$field] ?? null));
     }
 
     private function salons(): Collection

@@ -140,6 +140,31 @@ class Demo extends Command
         $this->today($branch, $customers);
         $this->staff($branch);
         $this->care($branch, $kind, $customers);
+        $this->weeks($branch, $kind);
+    }
+
+    /** Seven weeks before that with people who gave no name, fuller towards the weekend, for the forecast to look back on. */
+    private function weeks(Branch $branch, string $kind): void
+    {
+        [$services, $staff] = [Service::where('is_active', true)->where('work_min', '<=', 60)->get(), Member::where('takes_bookings', true)->pluck('id')->all()];
+        $now = now()->format('Y-m-d H:i:s');
+        // Nobody books everything on the same day: most call a few days before, some just walk in.
+        foreach (Booking::get(['id', 'source', 'starts_at']) as $booking) {
+            $made = $booking->source === 'walkin' ? $booking->starts_at : min(now()->subMinutes(mt_rand(20, 900)), $booking->starts_at->copy()->subHours(mt_rand(2, 110)));
+            DB::table('bookings')->where('id', $booking->id)->update(['created_at' => $made->format('Y-m-d H:i:s')]);
+        }
+        for ($ago = (int) $this->option('days') + 1; $ago <= 56; $ago++) {
+            $day = today()->subDays($ago);
+            $usual = [5 => 17, 6 => 14, 4 => 13][$day->dayOfWeek] ?? 9;
+            for ($n = mt_rand(-2, 2); $n < ($kind === 'ladies' ? $usual : $usual + 3); $n++) {
+                [$service, $walkin] = [$services->random(), mt_rand(1, 3) === 1];
+                // After work is when most have time.
+                $start = $day->copy()->addMinutes(15 * (mt_rand(1, 5) > 2 ? mt_rand(62, 78) : mt_rand(40, 78)));
+                $booking = Booking::create(['uuid' => (string) Str::uuid(), 'branch_id' => $branch->id, 'code' => strtolower(Str::random(12)), 'source' => $walkin ? 'walkin' : 'counter', 'status' => 'done', 'day' => $day->format('Y-m-d'), 'starts_at' => $start, 'ends_at' => $start->copy()->addMinutes($service->work_min + $service->wait_min + $service->finish_min)]);
+                $booking->items()->create(['service_id' => $service->id, 'member_id' => $staff[mt_rand(0, count($staff) - 1)], 'name' => $service->name, 'starts_at' => $start, 'work_min' => $service->work_min, 'wait_min' => $service->wait_min, 'finish_min' => $service->finish_min]);
+                DB::table('bookings')->where('id', $booking->id)->update(['created_at' => min($now, ($walkin ? $start : $start->copy()->subHours(mt_rand(2, 110)))->format('Y-m-d H:i:s'))]);
+            }
+        }
     }
 
     /** What is for sale in advance, the offers, the rent and who shares the business; and the people who have not come for long. @param list<Customer> $customers @return list<Plan> */

@@ -35,6 +35,10 @@
 	<string>রসিদ ছাপানোর Bluetooth প্রিন্টারের সাথে যুক্ত হতে।</string>
 	<key>NSCameraUsageDescription</key>
 	<string>কাস্টমারের অনুমতি নিয়ে কাজের আগের ও পরের ছবি এবং রসিদের ছবি তুলতে।</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>মুখে বলে বুকিং দিতে।</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>যা বলবেন তা লিখে বুকিংয়ের ফর্ম পূরণ করতে।</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>অ্যাপের লক খুলতে।</string>
 	<key>NSMicrophoneUsageDescription</key>

@@ -25,6 +25,9 @@ return [
         'apns_file' => env('APNS_FILE'), 'apns_key' => env('APNS_KEY_ID'), 'apns_team' => env('APNS_TEAM_ID'), 'apns_sandbox' => (bool) env('APNS_SANDBOX', false),
     ],
 
+    // The model that understands a spoken booking. The key is entered by a super admin in the shop, under Channel control.
+    'voice' => ['model' => env('VOICE_MODEL', 'claude-opus-5-6')],
+
     // Opens the demo salons without an account, at /demo. Only for a demo server or a developer's computer.
     'demo' => (bool) env('SALON_DEMO', false),
 ];

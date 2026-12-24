@@ -55,6 +55,7 @@ const Comeback = lazy(() => import('./pages/Comeback'))
 const Club = lazy(() => import('./pages/Club'))
 const Cash = lazy(() => import('./pages/Cash'))
 const Expenses = lazy(() => import('./pages/Expenses'))
+const Forecast = lazy(() => import('./pages/Forecast'))
 const Profit = lazy(() => import('./pages/Profit'))
 const Branches = lazy(() => import('./pages/Branches'))
 const Notices = lazy(() => import('./pages/Notices'))
@@ -112,6 +113,7 @@ function Inside({ boot }: { boot: Boot }) {
                   {isBoss(boot) && <><Route path="stock" element={<StockPage />} /><Route path="stock/:id" element={<GoodPage />} /><Route path="purchases/new" element={<PurchaseNew />} /><Route path="purchases/:id" element={<PurchaseView />} /><Route path="suppliers/:id" element={<SupplierPage />} /><Route path="papers" element={<Papers />} /><Route path="inspection" element={<InspectionPage />} /></>}
                   {isBoss(boot) && <><Route path="duty" element={<DutyPage />} /><Route path="quality" element={<QualityPage />} /></>}
                   {paysStaff(boot) && <><Route path="pay" element={<PayList />} /><Route path="pay/:id" element={<PayMember />} /><Route path="profit" element={<Profit />} /></>}
+                  {boot.helps?.includes('forecast') && <Route path="forecast" element={<Forecast />} />}
                   {isBoss(boot) && <><Route path="club" element={<Club />} /><Route path="expenses" element={<Expenses />} /></>}
                   <Route path="device" element={<DevicePage />} />
                   {!isOwner(boot) && <Route path="my" element={<MyPay />} />}

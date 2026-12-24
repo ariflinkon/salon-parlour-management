@@ -5,13 +5,17 @@ namespace App\Support;
 use App\Models\PlatformSetting;
 use App\Models\Salon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 
-/** The settings of the product itself, made by a super admin in the admin of the shop: its name and logo, and the message channels. */
+/** The settings of the product itself, made by a super admin in the admin of the shop: its name and logo, the message channels, and the help of a computer. */
 class Platform
 {
     public const PICTURES = ['light', 'dark', 'icon', 'favicon', 'mail'];
 
     public const CHANNELS = ['whatsapp', 'sms', 'email', 'share'];
+
+    /** Help from a computer: booking by voice, and a forecast of busy days. */
+    public const EXTRAS = ['voice', 'forecast'];
 
     /** @return array<string, mixed>|null */
     public static function get(string $name): ?array
@@ -88,5 +92,33 @@ class Platform
         }
 
         return $allowed;
+    }
+
+    // ------------------------------------------------------------------ voice and forecast
+
+    /** Off for everybody until a super admin switches them on. @return array<string, array{mode: string, plans: array<string, array{on: bool, quota: ?int}>}> */
+    public static function extras(): array
+    {
+        $kept = self::get('extras') ?? [];
+
+        return collect(self::EXTRAS)->mapWithKeys(fn (string $name): array => [$name => ['mode' => $kept[$name]['mode'] ?? 'off', 'plans' => collect(config('salon.plans'))->mapWithKeys(fn (string $plan): array => [$plan => [
+            'on' => (bool) ($kept[$name]['plans'][$plan]['on'] ?? false), 'quota' => $kept[$name]['plans'][$plan]['quota'] ?? null]])->all()]])->all();
+    }
+
+    /** What this salon has of it now, with the limit of a month. What is not in the list does not exist for the salon. @return array<string, ?int> */
+    public static function helps(Salon $salon): array
+    {
+        $plan = $salon->access['plan'] ?? ($salon->is_demo ? 'pro' : null);
+
+        // Every sentence that is understood costs money, so visitors of a demo do not get it.
+        return collect(self::extras())->filter(fn (array $one, string $name): bool => $one['mode'] === 'on' && ($one['plans'][$plan]['on'] ?? false) && ($name !== 'voice' || (! $salon->is_demo && self::aiKey() !== null)))
+            ->map(fn (array $one): ?int => $one['plans'][$plan]['quota'])->all();
+    }
+
+    public static function aiKey(): ?string
+    {
+        $key = self::get('carriers')['ai']['key'] ?? null;
+
+        return $key === null ? null : Crypt::decryptString($key);
     }
 }
