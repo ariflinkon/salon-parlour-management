@@ -28,3 +28,7 @@ Thumbs.db
 /ui/node_modules
 /ui/dist
 /storage/app/demo
+/ui/dist-app
+/ui/android/app/google-services.json
+/ui/android/keystore.jks
+/ui/ios/App/CapApp-SPM/symlinks

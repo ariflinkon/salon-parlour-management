@@ -21,12 +21,14 @@ use App\Models\Token;
 use App\Services\Bookings;
 use App\Services\Bridal;
 use App\Services\Planner;
+use App\Services\Pushes;
 use App\Services\Quality;
 use App\Services\Queue;
 use App\Support\Phone;
 use App\Support\Picture;
 use App\Support\Platform;
 use App\Support\Tenant;
+use App\Support\Texts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -120,6 +122,8 @@ class PublicController extends Controller
         $note = trim(($known && $known->name !== $data['name'] ? "নাম দিয়েছেন: {$data['name']}। " : '').($data['note'] ?? ''));
         $booking = $this->bookings->create(['uuid' => $data['uuid'], 'branch' => Tenant::branch(), 'customer' => $customer, 'source' => 'online', 'status' => 'requested', 'start' => $start, 'want_gender' => $data['gender'] ?? null, 'note' => $note ?: null],
             array_map(fn (array $one): array => array_filter(['service_id' => $one['service']->id, 'member_id' => $one['member'], 'length' => $data['length'] ?? null]), $wanted));
+        Pushes::later(Member::where('is_active', true)->where(fn ($q) => $q->where('role', 'owner')->orWhere(fn ($q) => $q->whereIn('role', ['manager', 'reception'])->where('branch_id', $booking->branch_id)))->pluck('id'),
+            'অনলাইনে নতুন বুকিংয়ের অনুরোধ', Texts::time($start).': '.$booking->items->pluck('name')->implode(', '), 'requests', "ask-{$booking->id}");
 
         return response()->json(['code' => $booking->code], 201);
     }

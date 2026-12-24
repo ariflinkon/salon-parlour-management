@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\PaperController;
 use App\Http\Controllers\Api\PayController;
 use App\Http\Controllers\Api\PhotoController;
 use App\Http\Controllers\Api\PublicController;
+use App\Http\Controllers\Api\PushController;
 use App\Http\Controllers\Api\QualityController;
 use App\Http\Controllers\Api\QueueController;
 use App\Http\Controllers\Api\RentalController;
@@ -33,6 +34,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('door', [SessionController::class, 'door']);
 Route::post('join', [SessionController::class, 'join'])->middleware('throttle:10,10');
 Route::post('pin', [SessionController::class, 'pin'])->middleware('throttle:20,1');
+Route::post('enter', [SessionController::class, 'enter'])->middleware('throttle:20,1');
+Route::post('demo', [SessionController::class, 'demo'])->middleware('throttle:20,1');
 
 // ---------------------------------------------------------------- everybody: the booking page and the TV
 Route::controller(PublicController::class)->prefix('public')->group(function (): void {
@@ -52,6 +55,9 @@ Route::controller(PublicController::class)->prefix('public')->group(function ():
 Route::middleware(['signed-in', 'own-branch'])->group(function (): void {
     Route::get('boot', [SessionController::class, 'boot']);
     Route::post('leave', [SessionController::class, 'leave'])->name('session.leave');
+    Route::get('push', [PushController::class, 'show']);
+    Route::post('push', [PushController::class, 'join'])->name('session.push');
+    Route::post('push/leave', [PushController::class, 'leave'])->name('session.unpush');
     Route::get('my/day', [MyController::class, 'day']);
     Route::post('my/bookings/{booking}/status', [MyController::class, 'status']);
     Route::post('my/visits/{visit}', [MyController::class, 'check']);
@@ -303,8 +309,6 @@ Route::middleware(['signed-in', 'own-branch'])->group(function (): void {
         Route::controller(NoticeController::class)->group(function (): void {
             Route::get('notices', 'index');
             Route::post('notices/read', 'read')->name('session.notices');
-            Route::post('push', 'join')->name('session.push');
-            Route::post('push/leave', 'leave')->name('session.unpush');
         });
         Route::controller(SheetController::class)->group(function (): void {
             Route::get('export/{what}', 'export');

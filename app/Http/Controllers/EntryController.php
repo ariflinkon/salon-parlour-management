@@ -35,19 +35,22 @@ class EntryController extends Controller
     public function login(Request $request): RedirectResponse
     {
         abort_unless($this->hub->ready(), 503, 'The connection with the account server is not set up.');
-        $here = $this->doors->find($request);
+        $app = $request->filled('app');
+        $here = $app ? null : $this->doors->find($request);
         if ($here && $here->device_id === null && (! $request->filled('as') || (int) $request->query('as') === Tenant::member()->hub_user_id)) {
             return redirect('/');
         }
         $request->session()->put('state', $state = Str::random(40));
+        $request->session()->put('challenge', $app ? $request->validate(['app' => ['required', 'regex:/^[A-Za-z0-9_-]{43}$/']])['app'] : null);
 
         return redirect()->away($this->hub->page('open', ['state' => $state]));
     }
 
     /** Back from the shop with a code that works once. */
-    public function sso(Request $request): RedirectResponse
+    public function sso(Request $request): RedirectResponse|Response
     {
         $state = $request->session()->pull('state');
+        $challenge = $request->session()->pull('challenge');
         if (! is_string($state) || ! hash_equals($state, (string) $request->query('state'))) {
             return redirect('/login');
         }
@@ -56,7 +59,7 @@ class EntryController extends Controller
         } catch (Throwable $e) {
             Log::warning('Sign-in was not finished: '.$e->getMessage());
 
-            return redirect('/?problem=signin');
+            return $challenge ? $this->back(['problem' => 'signin']) : redirect('/?problem=signin');
         }
         $salon = Salon::where('hub_user_id', $answer['user']['id'])->first();
         if ($salon === null) {
@@ -66,7 +69,13 @@ class EntryController extends Controller
         Tenant::use($salon);
         $member = Member::where('hub_user_id', $answer['user']['id'])->firstOrFail();
 
-        return $this->enter($member, $request);
+        return $challenge ? $this->back(['code' => $this->doors->code($member, $challenge)]) : $this->enter($member, $request);
+    }
+
+    /** From the browser of the phone to the app. A browser may refuse to open an app by itself, so there is a button too. @param array<string, string> $query */
+    private function back(array $query): Response
+    {
+        return response()->view('back', ['brand' => Platform::brand(), 'to' => config('salon.app.id').'://in?'.http_build_query($query)])->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer')->header('X-Frame-Options', 'DENY');
     }
 
     /** A demo salon, only where SALON_DEMO is on. */

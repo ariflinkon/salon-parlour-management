@@ -15,6 +15,7 @@ use App\Models\TimeBlock;
 use App\Support\Audits;
 use App\Support\Phone;
 use App\Support\Tenant;
+use App\Support\Texts;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -58,6 +59,7 @@ class Bookings
             isset($head['home']) && $this->visit($booking, $head['home']);
             $booking->load('items', 'visit');
             $booking->holds() && $this->hold($booking);
+            $this->tell($booking, []);
 
             return $booking;
         });
@@ -106,6 +108,7 @@ class Bookings
                 throw new Refused('CLOSED', 'শেষ বা বাতিল হওয়া বুকিং বদলানো যায় না।', 'A finished or cancelled booking cannot be changed.');
             }
             ($items !== null || (isset($head['customer_id']) && $head['customer_id'] !== $booking->customer_id)) && $this->notFromFile($booking);
+            $jobs = $this->jobs($booking);
             if ($items !== null) {
                 $home = array_key_exists('home', $head) ? $head['home'] : $booking->visit?->only('travel_min');
                 $rows = $this->rows(Branch::findOrFail($booking->branch_id), $head['start'] ?? $booking->starts_at, $items, $head['want_gender'] ?? $booking->want_gender, $booking->status === 'requested', true, $home['travel_min'] ?? null);
@@ -122,6 +125,7 @@ class Bookings
             $booking->save();
             $booking->load('items', 'visit');
             $items !== null && $booking->holds() && $this->hold($booking);
+            $this->tell($booking, $jobs);
 
             return $booking;
         });
@@ -136,6 +140,7 @@ class Bookings
                 throw new Refused('CLOSED', 'শেষ বা বাতিল হওয়া বুকিং সরানো যায় না।', 'A finished or cancelled booking cannot be moved.');
             }
             $start->isSameDay($booking->day) || $this->notFromFile($booking);
+            $jobs = $this->jobs($booking);
             $next = $member === null ? $item->member : Member::findOrFail($member);
             $this->mayServe($item->service, $next, $next?->id === $item->member_id && $start->isSameDay($item->starts_at) ? null : $start);
             // The price of the list follows the level of the person. A price somebody typed stays.
@@ -160,6 +165,7 @@ class Bookings
             } elseif ($booking->holds()) {
                 $this->hold($booking, $item->id);
             }
+            $this->tell($booking, $jobs);
 
             return $booking;
         });
@@ -182,7 +188,7 @@ class Bookings
                 throw new Refused('BILLED', 'এই বুকিংয়ের বিল হয়ে গেছে।', 'This booking already has a bill.');
             }
             in_array($status, ['cancelled', 'no_show'], true) && $this->notFromFile($booking);
-            $held = $booking->holds();
+            [$held, $jobs] = [$booking->holds(), $this->jobs($booking)];
             // Somebody chosen by nobody is found now, when an online request is accepted.
             if ($booking->status === 'requested' && $status === 'confirmed' && $booking->items->contains(fn (BookingItem $i) => $i->member_id === null)) {
                 $this->fillIn($booking);
@@ -199,9 +205,35 @@ class Bookings
                 DB::table('busy_slots')->whereIn('booking_item_id', $booking->items->modelKeys())->where('slot', '>', intdiv(now()->timestamp + 60 * ($booking->visit->travel_min ?? 0), Planner::PIECE))->delete();
             }
             in_array($status, ['cancelled', 'no_show'], true) && Audits::note("booking.$status", $booking->customer->name ?? $booking->code, ['from' => $before, 'reason' => $reason]);
+            $this->tell($booking, $jobs);
 
             return $booking;
         });
+    }
+
+    /** Who does what and when. @return array<int, array<string, string>> by person: service => time */
+    private function jobs(Booking $booking): array
+    {
+        $jobs = [];
+        foreach ($booking->holds() ? $booking->items : [] as $item) {
+            $item->member_id && $jobs[$item->member_id][$item->name] = $item->starts_at->format('Y-m-d H:i');
+        }
+
+        return $jobs;
+    }
+
+    /** Whoever gets, loses or has to move a job of today or tomorrow hears it on their phone. @param array<int, array<string, string>> $before */
+    private function tell(Booking $booking, array $before): void
+    {
+        $after = $this->jobs($booking);
+        foreach (array_unique([...array_keys($before), ...array_keys($after)]) as $id) {
+            [$was, $is] = [$before[$id] ?? [], $after[$id] ?? []];
+            $time = Carbon::parse(min($is ?: $was));
+            if ($was == $is || $id === Tenant::member()?->id || $time->isPast() || $time->gt(now()->addDay()->endOfDay())) {
+                continue;
+            }
+            Pushes::later([$id], $was === [] ? 'নতুন কাজ' : ($is === [] ? 'একটি কাজ বাতিল হয়েছে' : 'কাজ বদলেছে'), ($time->isToday() ? 'আজ' : 'আগামীকাল').' '.Texts::clock($time).': '.implode(', ', array_keys($is ?: $was)), '', "job-{$booking->id}");
+        }
     }
 
     /** A break, a leave or a broken chair. */

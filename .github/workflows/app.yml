@@ -1,0 +1,65 @@
+name: phone app
+# The Android app for trying out, for every change in ui/. The iPhone project is compiled only when asked for: a Mac costs ten times as much.
+on:
+  push:
+    paths: ['ui/**', '.github/workflows/app.yml']
+  workflow_dispatch:
+    inputs:
+      server: { description: 'Address of the server, such as https://example.com/salon. Empty: the one in ui/.env.app', required: false }
+      ios: { description: 'Compile the iPhone project too', type: boolean, default: false }
+permissions:
+  contents: read
+concurrency: { group: 'app-${{ github.ref }}', cancel-in-progress: true }
+env:
+  VITE_BASE: ${{ inputs.server }}
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults: { run: { working-directory: ui } }
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: ui/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      # Without the file of Firebase the app is built without notifications.
+      - if: env.GOOGLE_SERVICES != ''
+        run: echo "$GOOGLE_SERVICES" > android/app/google-services.json
+      - run: '[ -n "$VITE_BASE" ] || unset VITE_BASE; npm run app -- android'
+      - run: ./gradlew --no-daemon assembleDebug
+        working-directory: ui/android
+      - uses: actions/upload-artifact@v4
+        with: { name: salon-test-apk, path: ui/android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
+      # For the store, once its key is in the secrets of this repository. See docs/app-bn.md.
+      - if: env.KEYSTORE != ''
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/store.jks"
+          KEYSTORE_FILE="$RUNNER_TEMP/store.jks" ./gradlew --no-daemon bundleRelease assembleRelease
+        working-directory: ui/android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - if: env.KEYSTORE != ''
+        uses: actions/upload-artifact@v4
+        with: { name: salon-store, path: 'ui/android/app/build/outputs/bundle/release/*.aab', if-no-files-found: error }
+  ios:
+    if: inputs.ios || contains(github.event.head_commit.message, '[ios]')
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults: { run: { working-directory: ui } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: ui/package-lock.json }
+      - run: npm ci
+      - run: '[ -n "$VITE_BASE" ] || unset VITE_BASE; npm run app -- ios'
+      # Only to see that it compiles. An app for a real iPhone needs the Apple account of the owner.
+      - run: xcodebuild -project App.xcodeproj -scheme App -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build -quiet
+        working-directory: ui/ios/App

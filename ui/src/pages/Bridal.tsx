@@ -6,7 +6,7 @@ import { api, del, get, post, put, uuid } from '../lib/api'
 import { isBoss, memberOf, useBoot, useRefresh } from '../lib/boot'
 import { clock, date, dayLabel, dayName, minutesOf, num, phone, taka, today, weekday } from '../lib/format'
 import { tr } from '../lib/i18n'
-import { fileText, share } from '../lib/share'
+import { quoteLink, fileText, share } from '../lib/share'
 import type { BridalFile, Customer, EventDay, FileHead, FileStatus, Method } from '../lib/types'
 import { eventWord, fileWord, METHODS, methodWord } from '../lib/words'
 import { PaySheet } from '../parts/Pay'
@@ -98,7 +98,7 @@ function File({ file: f }: { file: BridalFile }) {
               {f.status === 'quote' && yes && boot.bridal && <Button look="main" icon={CalendarCheck} busy={busy} onClick={() => work(async () => { await change(post(`bridal/${f.id}/book`, { version: f.version })); say(tr('সব অনুষ্ঠানের সময় বুক হয়েছে।', 'All days are booked.')) })}>{tr('সব অনুষ্ঠান বুক করুন', 'Book all days')}</Button>}
               {!yes && !old && boot.share && <Button look="main" icon={MessageCircle} onClick={() => tell('quote')}>{tr('WhatsApp-এ কোটেশন পাঠান', 'Send the quotation on WhatsApp')}</Button>}
               {!yes && !old && <Button icon={PenLine} onClick={() => setAsk('accept')}>{tr('সামনে আছেন, সম্মতি নিন', 'She is here: note her consent')}</Button>}
-              <Button onClick={() => window.open(`${window.__SALON__?.base ?? ''}/q/${f.code}`, '_blank', 'noopener')}>{tr('কনে যা দেখবেন', 'What she sees')}</Button>
+              <Button onClick={() => window.open(quoteLink(f), '_blank', 'noopener')}>{tr('কনে যা দেখবেন', 'What she sees')}</Button>
             </div>
           </div>
         )}

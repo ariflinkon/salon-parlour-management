@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Delete, Languages } from 'lucide-react'
+import { Languages } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { BASE, get, post, problem } from '../lib/api'
-import { num } from '../lib/format'
 import { getLang, setLang, tr } from '../lib/i18n'
 import type { Brand, Role } from '../lib/types'
 import { roleWord } from '../lib/words'
 import { BrandContext, START, useBrandColours } from '../parts/brand'
+import { Dots, KEY, Keys } from '../parts/Keys'
 import { Logo } from '../parts/Mark'
 import { Button, cx, Field, Input, useWork } from '../parts/ui'
 
@@ -21,7 +21,7 @@ function Frame({ brand, children }: { brand: Brand; children: ReactNode }) {
   return (
     <BrandContext value={brand}>
       <div className="grid min-h-dvh max-desk:grid-rows-[auto_1fr] grid-cols-1 desk:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="flex flex-col justify-between bg-brand px-5 py-3 text-white desk:px-12 desk:py-10">
+        <div className="flex flex-col justify-between bg-brand px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 text-white desk:px-12 desk:py-10">
           <div className="flex items-center justify-between"><Logo dark /><LangButton light /></div>
           <DayDrawing />
           <p className="hidden max-w-md text-lg text-white/85 desk:block">{tr('বুকিং, টোকেন, বিল আর দিনের হিসাব, এক জায়গায়।', 'Bookings, tokens, bills and the day sheet in one place.')}</p>
@@ -55,7 +55,7 @@ export default function Door() {
     <Frame brand={door.data?.brand ?? START}>
       {wrong && <p className="mb-5 rounded bg-bad-wash px-4 py-3 text-bad">{tr('ঢোকা সম্পূর্ণ হয়নি। আবার চেষ্টা করুন।', 'Signing in was not finished. Try again.')}</p>}
       {door.error && !door.data && <p className="mb-5 rounded bg-wait-wash px-4 py-3 text-wait">{problem(door.error)}</p>}
-      {who ? <Pin who={who} onBack={() => setWho(null)} onIn={() => { client.clear(); location.assign(BASE || '/') }} />
+      {who ? <Pin who={who} onBack={() => setWho(null)} onIn={() => { client.clear(); location.assign(__APP__ ? '/' : BASE || '/') }} />
         : device ? (
           <>
             {device.logo && <img src={device.logo} alt="" className="mb-3 h-14 object-contain object-left" />}
@@ -63,12 +63,12 @@ export default function Door() {
             <p className="mb-5 text-soft">{tr('আপনার নাম বেছে PIN দিন।', 'Choose your name and enter your PIN.')}</p>
             {device.people.length ? <ul className="divide-y divide-line border-y border-rule bg-white">{device.people.map((p) => <li key={p.id}><button type="button" onClick={() => setWho(p)} className="flex min-h-14 w-full items-center justify-between px-4 text-left hover:bg-wash"><span className="text-lg font-semibold">{p.name}</span><span className="text-sm text-soft">{roleWord(p.role)}</span></button></li>)}</ul>
               : <p className="border-y border-line bg-white px-4 py-6 text-soft">{tr('এখনো কারও PIN দেওয়া হয়নি। মালিক "কর্মচারী" পাতা থেকে PIN দেবেন।', 'Nobody has a PIN yet. The owner sets them on the staff page.')}</p>}
-            <a href={`${BASE}/login`} className="mt-6 inline-block font-semibold text-brand underline underline-offset-2">{tr('মালিক হিসেবে ঢুকুন', 'Sign in as the owner')}</a>
+            <OwnerIn plain />
           </>
         ) : (
           <>
             <h1 className="mb-6 text-2xl">{tr('আপনার পার্লারে ঢুকুন', 'Open your salon')}</h1>
-            <a href={`${BASE}/login`} className="flex min-h-13 w-full items-center justify-center rounded bg-brand px-4 text-lg font-semibold text-white hover:bg-deep">{tr('মালিক হিসেবে ঢুকুন', 'Sign in as the owner')}</a>
+            <OwnerIn />
             <p className="mt-2 text-sm text-soft">{tr('Google, Facebook বা ইমেইল দিয়ে।', 'With Google, Facebook or e-mail.')}</p>
             <div className="my-7 border-t border-rule" />
             {joining ? <form onSubmit={join} className="space-y-3"><Field label={tr('মালিকের দেওয়া কোড', 'Code from the owner')}><Input value={code} maxLength={12} autoFocus autoCapitalize="characters" autoComplete="off" className="text-center text-xl! tracking-[0.2em] uppercase" onChange={(e) => setCode(e.target.value)} /></Field><Button type="submit" look="main" busy={busy} disabled={code.trim().length < 6} className="w-full">{tr('ডিভাইস যুক্ত করুন', 'Let this device in')}</Button></form>
@@ -77,7 +77,7 @@ export default function Door() {
         )}
       {door.data?.demo && (
         <div className="mt-8 border-t border-rule pt-5"><p className="mb-2 text-sm text-soft">{tr('ডেমো দেখুন, কোনো অ্যাকাউন্ট লাগবে না:', 'Look at a demo, no account needed:')}</p>
-          <div className="flex flex-wrap gap-2">{[['ladies', tr('লেডিস পার্লার', 'Ladies parlour')], ['gents', tr('জেন্টস সেলুন', 'Gents salon')]].map(([k, n]) => <a key={k} href={`${BASE}/demo/${k}`} className="inline-flex min-h-11 items-center rounded border border-rule bg-white px-4 font-semibold hover:border-brand hover:text-brand">{n}</a>)}</div></div>
+          <div className="flex flex-wrap gap-2">{[['ladies', tr('লেডিস পার্লার', 'Ladies parlour')], ['gents', tr('জেন্টস সেলুন', 'Gents salon')]].map(([k, n]) => <DemoIn key={k} kind={k!} name={n!} />)}</div></div>
       )}
     </Frame>
   )
@@ -92,27 +92,32 @@ function Pin({ who, onBack, onIn }: { who: { id: number; name: string }; onBack:
     setBusy(true)
     try { await post('pin', { member_id: who.id, pin }); onIn() } catch (e) { setError(problem(e)); setPin('') } finally { setBusy(false) }
   }
-  const add = (d: string) => { setError(''); setPin((p) => (p.length < 6 ? p + d : p)) }
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (/^\d$/.test(e.key)) add(e.key); else if (e.key === 'Backspace') setPin((p) => p.slice(0, -1)); else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) void go() }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  })
-  const press = 'flex min-h-16 items-center justify-center border-r border-b border-line bg-white text-2xl font-semibold hover:bg-wash active:bg-wash'
   return (
     <div className="mx-auto max-w-xs">
       <h1 className="text-center text-xl">{who.name}</h1>
-      <div className="my-4 flex justify-center gap-3" role="status" aria-label={tr(`${num(pin.length)}টি সংখ্যা দেওয়া হয়েছে`, `${pin.length} digits entered`)}>{Array.from({ length: Math.max(4, pin.length) }, (_, n) => <span key={n} className={cx('size-3.5 border-2 border-brand', n < pin.length && 'bg-brand')} />)}</div>
+      <Dots n={pin.length} />
       <p role="alert" className="mb-3 min-h-6 text-center text-sm font-medium text-bad">{error}</p>
-      <div className="grid grid-cols-3 border-t border-l border-line">
-        {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} type="button" className={press} onClick={() => add(d)}>{num(d)}</button>)}
-        <button type="button" className={cx(press, 'text-base!')} onClick={onBack}>{tr('অন্য নাম', 'Other name')}</button>
-        <button type="button" className={press} onClick={() => add('0')}>{num('0')}</button>
-        <button type="button" className={press} aria-label={tr('মুছুন', 'Delete')} onClick={() => setPin((p) => p.slice(0, -1))}><Delete size={24} aria-hidden /></button>
-      </div>
+      <Keys pin={pin} onPin={(p) => { setError(''); setPin(p) }} onGo={() => void go()} corner={<button type="button" className={cx(KEY, 'text-base!')} onClick={onBack}>{tr('অন্য নাম', 'Other name')}</button>} />
       <Button look="main" className="mt-4 min-h-13 w-full text-lg" busy={busy} disabled={pin.length < 4} onClick={go}>{tr('ঢুকুন', 'Sign in')}</Button>
     </div>
   )
+}
+
+/** To the account server. The phone app goes there in the browser of the phone and comes back by itself. */
+function OwnerIn({ plain }: { plain?: boolean }) {
+  const [busy, work] = useWork()
+  const [wrong, setWrong] = useState('')
+  useEffect(() => { if (__APP__) void import('../lib/app').then((m) => m.whenBack((e) => setWrong(e ? problem(e) : tr('ঢোকা সম্পূর্ণ হয়নি। আবার চেষ্টা করুন।', 'Signing in was not finished. Try again.')))) }, [])
+  const look = plain ? 'mt-6 inline-block font-semibold text-brand underline underline-offset-2' : 'flex min-h-13 w-full items-center justify-center rounded bg-brand px-4 text-lg font-semibold text-white hover:bg-deep'
+  const name = tr('মালিক হিসেবে ঢুকুন', 'Sign in as the owner')
+  if (!__APP__) return <a href={`${BASE}/login`} className={look}>{name}</a>
+  return <><button type="button" disabled={busy} className={look} onClick={() => work(async () => { setWrong(''); await (await import('../lib/app')).signIn() })}>{name}</button>{wrong && <p role="alert" className="mt-3 rounded bg-bad-wash px-4 py-3 text-bad">{wrong}</p>}</>
+}
+function DemoIn({ kind, name }: { kind: string; name: string }) {
+  const [busy, work] = useWork()
+  const look = 'inline-flex min-h-11 items-center rounded border border-rule bg-white px-4 font-semibold hover:border-brand hover:text-brand'
+  if (!__APP__) return <a href={`${BASE}/demo/${kind}`} className={look}>{name}</a>
+  return <button type="button" disabled={busy} className={look} onClick={() => work(async () => { await post('demo', { kind, as: 'owner' }); location.assign('/') })}>{name}</button>
 }
 
 /** The page behind the QR of a new device. A tap is needed, so a preview of the link does not use the code up. */

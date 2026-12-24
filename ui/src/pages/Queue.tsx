@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { MonitorPlay, Play, ReceiptText, RotateCcw, UserRoundPlus, UserX } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { BASE, get, post, put, uuid } from '../lib/api'
+import { SITE, get, post, put, uuid } from '../lib/api'
 import { canDo, memberOf, serviceOf, useBoot, useOnline, useRefresh, useWaiting, workers } from '../lib/boot'
 import { clock, minutes, num } from '../lib/format'
 import { named, tr } from '../lib/i18n'
@@ -33,7 +33,7 @@ export default function Queue() {
   return (
     <>
       <Bar title={tr('ওয়াক-ইন ও টোকেন', 'Walk-ins')}>
-        <Button small icon={MonitorPlay} onClick={() => window.open(`${BASE}/tv/${boot.tv_key}`, '_blank', 'noopener')}><span className="max-sm:hidden">{tr('টিভি স্ক্রিন', 'TV screen')}</span></Button>
+        <Button small icon={MonitorPlay} onClick={() => window.open(`${SITE}/tv/${boot.tv_key}`, '_blank', 'noopener')}><span className="max-sm:hidden">{tr('টিভি স্ক্রিন', 'TV screen')}</span></Button>
       </Bar>
       <Body>
         <Loaded query={tokens}>{({ tokens: all }) => {

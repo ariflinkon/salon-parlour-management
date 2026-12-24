@@ -39,7 +39,7 @@ class RolesTest extends TestCase
             }
             $path = preg_replace('/\{\w+\}/', (string) $booking, substr($route->uri(), 4));
             $answer = $this->by($a, 'GET', $path.'?day=2026-12-24&services[]='.$service->id);
-            in_array($path, ['door', 'boot', 'my/day', 'my/pay', 'my/leaves'], true) ? $answer->assertOk() : $this->assertContains($answer->status(), [403, 404], $path);
+            in_array($path, ['door', 'boot', 'push', 'my/day', 'my/pay', 'my/leaves'], true) ? $answer->assertOk() : $this->assertContains($answer->status(), [403, 404], $path);
             $text = json_encode($answer->json(), JSON_UNESCAPED_UNICODE);
             foreach (['1712345678', '1712-345678', '১৮১২৩৪৫৬৭৮', '1912345678', '"price"', '"total"'] as $secret) {
                 $this->assertStringNotContainsString($secret, $text, "$path tells $secret");
@@ -57,7 +57,7 @@ class RolesTest extends TestCase
     {
         $salon = $this->salon();
         $staff = $this->member($salon);
-        $open = ['leave', 'my/bookings/{booking}/status', 'join', 'pin', 'my/clock', 'my/leaves', 'my/work/{item}/uses'];
+        $open = ['leave', 'my/bookings/{booking}/status', 'join', 'pin', 'enter', 'demo', 'push', 'push/leave', 'my/clock', 'my/leaves', 'my/work/{item}/uses'];
         foreach (Route::getRoutes() as $route) {
             $path = substr($route->uri(), 4);
             foreach (array_diff($route->methods(), ['GET', 'HEAD']) as $method) {

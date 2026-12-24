@@ -3,7 +3,7 @@ import { Copy, Download, MonitorPlay, Plus, Trash2 } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { BASE, del, get, post, put } from '../lib/api'
+import { del, get, post, put, save, SITE } from '../lib/api'
 import { DataTab } from './Data'
 import { useBoot, useRefresh } from '../lib/boot'
 import { cleanPhone, clock, date, latin, num, phone, today } from '../lib/format'
@@ -64,7 +64,7 @@ function Salon() {
           <Save busy={busy} disabled={!row.name.trim()} onClick={() => save(() => put('settings/salon', { name: row.name.trim(), phone: row.phone.trim() || null, address: row.address.trim() || null }))} />
         </div>
       </Part>
-      {p && <Part title={tr('প্যাকেজ', 'Package')}><Rows><Row label={p.trial ? tr('ফ্রি ট্রায়াল', 'Free trial') : tr('প্যাকেজ', 'Package')}>{p.name ?? '–'}</Row>{p.ends_at && <Row label={tr('মেয়াদ', 'Ends')}>{date(new Date(p.ends_at * 1000 + 6 * 3600_000).toISOString().slice(0, 10), true)}</Row>}</Rows><a href={p.url} className="mt-3 inline-block font-semibold text-brand underline underline-offset-2">{tr('প্যাকেজ দেখুন বা বদলান', 'See or change the package')}</a></Part>}
+      {p && <Part title={tr('প্যাকেজ', 'Package')}><Rows><Row label={p.trial ? tr('ফ্রি ট্রায়াল', 'Free trial') : tr('প্যাকেজ', 'Package')}>{p.name ?? '–'}</Row>{p.ends_at && <Row label={tr('মেয়াদ', 'Ends')}>{date(new Date(p.ends_at * 1000 + 6 * 3600_000).toISOString().slice(0, 10), true)}</Row>}</Rows>{!__APP__ && <a href={p.url} className="mt-3 inline-block font-semibold text-brand underline underline-offset-2">{tr('প্যাকেজ দেখুন বা বদলান', 'See or change the package')}</a>}</Part>}
       {boot.auto && <Messages />}
     </>
   )
@@ -101,7 +101,7 @@ function Copyable({ text }: { text: string }) {
 export function Qr({ text, name, children }: { text: string; name: string; children?: ReactNode }) {
   const [url, setUrl] = useState('')
   useEffect(() => { void QRCode.toDataURL(text, { width: 900, margin: 2, errorCorrectionLevel: 'M' }).then(setUrl) }, [text])
-  return <div className="flex flex-wrap items-center gap-5">{url && <img src={url} alt={tr('QR কোড', 'QR code')} className="size-40 border border-rule" />}<div className="space-y-2">{children}<a href={url} download={`${name}.png`} className="inline-flex min-h-11 items-center gap-2 rounded border border-rule bg-white px-4 font-semibold hover:border-brand hover:text-brand"><Download size={19} aria-hidden />{tr('QR ডাউনলোড', 'Download the QR')}</a></div></div>
+  return <div className="flex flex-wrap items-center gap-5">{url && <img src={url} alt={tr('QR কোড', 'QR code')} className="size-40 border border-rule" />}<div className="space-y-2">{children}<Button icon={Download} disabled={!url} onClick={() => void fetch(url!).then((r) => r.blob()).then((b) => save(b, `${name}.png`))}>{tr('QR ডাউনলোড', 'Download the QR')}</Button></div></div>
 }
 
 function Online() {
@@ -112,7 +112,7 @@ function Online() {
   const [row, setRow] = useState({ online: s.online, online_prices: s.online_prices, online_staff: s.online_staff, online_days: s.online_days as number | null, online_notice: s.online_notice, online_note: s.online_note ?? '', deposit: s.deposit as number | null, step: s.step })
   const [wallets, setWallets] = useState({ bkash: s.wallets.bkash ?? '', nagad: s.wallets.nagad ?? '' })
   const set = (c: Partial<typeof row>) => setRow((r) => ({ ...r, ...c }))
-  const link = `${BASE}/b/${boot.slug}`
+  const link = `${SITE}/b/${boot.slug}`
   const clean = slug.trim().toLowerCase()
   const good = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(clean) && clean.length >= 3
   const bad = Object.values(wallets).some((w) => w.trim() && !cleanPhone(w))
@@ -271,7 +271,7 @@ function Devices() {
   const [fresh, setFresh] = useState(false)
   const query = useQuery({ queryKey: ['devices'], queryFn: () => get<{ devices: Device[] }>('settings/devices'), refetchInterval: 15_000 })
   const many = boot.branches.filter((b) => b.is_active).length > 1
-  const tv = `${BASE}/tv/${boot.tv_key}${many ? `?branch=${boot.branch.id}` : ''}`
+  const tv = `${SITE}/tv/${boot.tv_key}${many ? `?branch=${boot.branch.id}` : ''}`
   return (
     <>
       <Part title={tr('যেসব ডিভাইসে PIN দিয়ে ঢোকা যায়', 'Devices that open with a PIN')} extra={<Button small look="main" icon={Plus} onClick={() => setAdding(true)}>{tr('ডিভাইস যোগ', 'Add a device')}</Button>}>

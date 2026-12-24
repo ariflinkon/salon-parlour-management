@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { Armchair, BadgePercent, BellRing, Building2, Calculator, CalendarCheck, ChartNoAxesCombined, Images, NotebookPen, ShieldAlert, UserRoundCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Crown, FolderCheck, Gem, HandCoins, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, Star, UserRoundPlus, UsersRound, Wallet, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
+import { Armchair, BadgePercent, BellRing, Building2, Calculator, CalendarCheck, ChartNoAxesCombined, Images, NotebookPen, ShieldAlert, Smartphone, UserRoundCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Crown, FolderCheck, Gem, HandCoins, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, Star, UserRoundPlus, UsersRound, Wallet, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
-import { get, post } from '../lib/api'
+import { BASE, get, keys, post } from '../lib/api'
 import { isBoss, isDesk, isOwner, paysStaff, useBoot, useOnline, useWaiting } from '../lib/boot'
 import { num } from '../lib/format'
 import { getLang, setLang, tr } from '../lib/i18n'
 import { forget } from '../lib/offline'
+import { forgetPush, push } from '../lib/push'
 import type { Boot, Booking } from '../lib/types'
 import { roleWord } from '../lib/words'
 import { useEnter } from './branch'
@@ -87,9 +88,16 @@ export function useLeave() {
   const [ask, setAsk] = useState(false)
   const [busy, work] = useWork()
   const go = () => work(async () => {
-    const { next } = await post<{ next: string | null }>('leave')
+    const { next } = await post<{ next: string | null }>('leave', { push: await push.address().catch(() => null) })
     await forget()
-    location.assign(next ?? (window.__SALON__?.base || '/'))
+    if (!__APP__) return location.assign(next ?? (BASE || '/'))
+    forgetPush()
+    await keys.keep('login', null)
+    const app = await import('../lib/app')
+    await app.setLock(null)
+    // The browser of the phone is still signed in to the account, and whoever has the phone could walk in again.
+    if (next) await app.signOutThere(next).catch(() => {})
+    location.assign('/')
   })
   return { busy, leave: () => (waiting.length ? setAsk(true) : void go()), dialog: ask && (
     <Sheet side={false} title={tr('সিঙ্ক বাকি আছে', 'Not everything is sent')} onClose={() => setAsk(false)} foot={<><Button look="danger" busy={busy} onClick={go}>{tr('তবু বের হন', 'Sign out anyway')}</Button><Button onClick={() => setAsk(false)}>{tr('ফিরে যান', 'Go back')}</Button></>}>
@@ -124,6 +132,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className={cx('border-t border-white/15 py-2 text-[15.5px] text-white/85', folded && 'text-center')}>
       {!folded && <p className="px-5 py-1 leading-tight"><span className="block font-semibold text-white">{boot.me.name}</span><span className="text-xs text-white/70">{roleWord(boot.me.role)} · {boot.salon.name}</span></p>}
       {!folded && <BranchPick />}
+      {item({ to: '/device', icon: Smartphone, name: tr('এই ডিভাইস', 'This device') }, folded)}
       {[{ icon: Languages, name: getLang() === 'bn' ? 'English' : 'বাংলা', go: () => setLang(getLang() === 'bn' ? 'en' : 'bn') }, { icon: LogOut, name: tr('বের হন', 'Sign out'), go: leave }].map(({ icon: Icon, name, go }) => (
         <button key={name} type="button" onClick={go} disabled={busy} title={folded ? name : undefined} aria-label={name} className={cx('flex min-h-10 w-full items-center gap-3 hover:bg-white/10 hover:text-white', folded ? 'justify-center' : 'px-5')}>
           <Icon size={20} strokeWidth={1.8} aria-hidden />{!folded && name}
@@ -131,10 +140,14 @@ export function Shell({ children }: { children: ReactNode }) {
       ))}
     </div>
   )
-  const tabs = desk ? [groups[0]![0]!, groups[0]![1]!, null, groups[1]![0]!] : null
+  // The owner looks after the money, the counter after the queue.
+  const tab = (to: string, name: string) => ({ ...groups.flat().find((p) => p.to === to)!, name })
+  const tabs = !desk ? null : isOwner(boot) ? [tab('/', tr('বোর্ড', 'Board')), tab('/day', tr('হিসাব', 'Accounts')), null, tab('/notices', tr('সতর্কতা', 'Notices'))] : [tab('/', tr('বোর্ড', 'Board')), tab('/queue', tr('ওয়াক-ইন', 'Walk-ins')), null, tab('/bills', tr('বিল', 'Bills'))]
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh pt-[env(safe-area-inset-top)]">
+      {/* Behind the clock and the battery of a phone. */}
+      <div aria-hidden className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-brand" />
       <aside className={cx('sticky top-0 z-30 hidden h-dvh shrink-0 bg-brand transition-[width] duration-150 desk:block', small ? 'w-16' : 'w-60')}>
         <div className="flex h-full flex-col">
           <div className={cx('flex h-16 shrink-0 items-center text-white', small ? 'justify-center' : 'px-5')}><Logo dark short={small} /></div>
@@ -153,7 +166,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {!boot.running && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-wait-wash px-5 py-2 text-sm text-wait">
             <span className="font-medium">{tr('প্যাকেজের মেয়াদ শেষ। আগের সব তথ্য দেখা যাবে, নতুন কাজ যোগ করা যাবে না।', 'The package has ended. Everything can be seen, nothing new can be added.')}</span>
-            {boot.package?.url && <a href={boot.package.url} className="font-semibold underline">{tr('নবায়ন করুন', 'Renew')}</a>}
+            {!__APP__ && boot.package?.url && <a href={boot.package.url} className="font-semibold underline">{tr('নবায়ন করুন', 'Renew')}</a>}
           </div>
         )}
         {boot.salon.demo && <div className="bg-wash px-5 py-1.5 text-xs text-brand">{tr('এটি ডেমো। এখানকার নাম, নম্বর ও হিসাব সবই বানানো।', 'This is a demo. All names, numbers and accounts here are made up.')}</div>}
@@ -164,15 +177,14 @@ export function Shell({ children }: { children: ReactNode }) {
         <nav aria-label={tr('মেনু', 'Menu')} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-rule bg-white pb-[env(safe-area-inset-bottom)] desk:hidden">
           {tabs.map((p) => p === null
             ? <button key="quick" type="button" onClick={() => setQuick(true)} className="flex min-h-16 flex-col items-center justify-center gap-0.5 bg-brand text-xs font-semibold text-white"><Plus size={24} aria-hidden />{tr('নতুন', 'New')}</button>
-            : <NavLink key={p.to} to={p.to} end={p.to === '/'} className={({ isActive }) => cx('flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs', isActive ? 'font-semibold text-brand' : 'text-soft')}><p.icon size={22} strokeWidth={1.8} aria-hidden /><span className="narrow">{p.to === '/' ? tr('বোর্ড', 'Board') : p.to === '/queue' ? tr('ওয়াক-ইন', 'Walk-ins') : tr('বিল', 'Bills')}</span></NavLink>)}
+            : <NavLink key={p.to} to={p.to} end={p.to === '/'} className={({ isActive }) => cx('relative flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs', isActive ? 'font-semibold text-brand' : 'text-soft')}><p.icon size={22} strokeWidth={1.8} aria-hidden /><span className="narrow">{p.name}</span>{!!p.badge && <span className="absolute top-1.5 right-[18%] min-w-5 rounded bg-accent px-1 text-center text-xs leading-5 font-bold text-white">{num(p.badge)}</span>}</NavLink>)}
           <button type="button" onClick={() => setMore(true)} className="relative flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs text-soft"><Menu size={22} strokeWidth={1.8} aria-hidden />{tr('আরও', 'More')}{requests > 0 && <span className="absolute top-2 right-[24%] size-2.5 bg-accent" />}</button>
         </nav>
       )}
       {!desk && (
-        <nav aria-label={tr('মেনু', 'Menu')} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-rule bg-white pb-[env(safe-area-inset-bottom)] desk:hidden">
+        <nav aria-label={tr('মেনু', 'Menu')} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-rule bg-white pb-[env(safe-area-inset-bottom)] desk:hidden">
           {groups[0]!.map((p) => <NavLink key={p.to} to={p.to} end className={({ isActive }) => cx('flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs', isActive ? 'font-semibold text-brand' : 'text-soft')}><p.icon size={22} strokeWidth={1.8} aria-hidden /><span className="narrow">{p.to === '/' ? tr('আমার কাজ', 'My work') : tr('আমার হিসাব', 'My pay')}</span></NavLink>)}
-          <button type="button" onClick={() => setLang(getLang() === 'bn' ? 'en' : 'bn')} className="flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs text-soft"><Languages size={22} strokeWidth={1.8} aria-hidden />{getLang() === 'bn' ? 'English' : 'বাংলা'}</button>
-          <button type="button" disabled={busy} onClick={leave} className="flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs text-soft"><LogOut size={22} strokeWidth={1.8} aria-hidden />{tr('বের হন', 'Sign out')}</button>
+          <NavLink to="/device" className={({ isActive }) => cx('flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs', isActive ? 'font-semibold text-brand' : 'text-soft')}><Smartphone size={22} strokeWidth={1.8} aria-hidden />{tr('এই ডিভাইস', 'This device')}</NavLink>
         </nav>
       )}
 
@@ -204,7 +216,7 @@ export function Bar({ title, children, back }: { title: ReactNode; children?: Re
   const navigate = useNavigate()
   const bad = waiting.filter((w) => w.problem).length
   return (
-    <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-ground/97 px-4 py-2 desk:px-7">
+    <header className="sticky top-[env(safe-area-inset-top)] z-20 flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-ground/97 px-4 py-2 desk:px-7">
       {back && <Button look="quiet" small icon={ChevronLeft} aria-label={tr('ফিরে যান', 'Go back')} onClick={() => (history.state?.idx > 0 ? navigate(-1) : navigate(back))} className="-ml-2" />}
       <h1 className="mr-auto text-xl">{title}</h1>
       {(!online || waiting.length > 0) && (

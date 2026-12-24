@@ -1,5 +1,5 @@
-import { openDB, type DBSchema } from 'idb'
 import { ApiError, post } from './api'
+import { box } from './box'
 import type { Boot } from './types'
 
 /**
@@ -19,14 +19,6 @@ export interface Waiting {
   by: string
   problem?: { code: string; bn: string; en: string }
 }
-interface Schema extends DBSchema {
-  keep: { key: string; value: unknown }
-  outbox: { key: string; value: Waiting }
-}
-
-const open = () => openDB<Schema>('salon', 1, { upgrade: (db) => { db.createObjectStore('keep'); db.createObjectStore('outbox', { keyPath: 'uuid' }) } })
-let db: ReturnType<typeof open> | null = null
-const store = () => (db ??= open())
 
 // ---------------------------------------------------------------- what was seen last
 
@@ -34,17 +26,17 @@ const store = () => (db ??= open())
 export async function kept<T extends object>(key: string, ask: () => Promise<T>): Promise<T & { stale?: true }> {
   try {
     const fresh = await ask()
-    store().then((s) => s.put('keep', fresh, key)).catch(() => {})
+    box().then((b) => b.keep(key, fresh)).catch(() => {})
     return fresh
   } catch (e) {
     if (!(e instanceof ApiError) || !e.offline) throw e
-    const old = await store().then((s) => s.get('keep', key)).catch(() => undefined)
+    const old = await box().then((b) => b.kept(key)).catch(() => undefined)
     if (old === undefined) throw e
     return { ...(old as T), stale: true }
   }
 }
 /** On signing out nothing of the salon stays on the device, except what still has to be sent. */
-export const forget = () => store().then((s) => s.clear('keep')).catch(() => {})
+export const forget = () => box().then((b) => b.forget()).catch(() => {})
 
 // ---------------------------------------------------------------- what waits to be sent
 
@@ -58,7 +50,7 @@ export function onWaiting(call: () => void) {
   return () => { listeners.delete(call) }
 }
 async function read() {
-  const all = await store().then((s) => s.getAll('outbox')).catch(() => [] as Waiting[])
+  const all = await box().then((b) => b.waiting()).catch(() => [] as Waiting[])
   list = all.filter((w) => w.branch === branch).sort((a, b) => a.made_at.localeCompare(b.made_at))
   tell()
 }
@@ -79,7 +71,7 @@ export async function submit<T>(kind: Kind, body: Record<string, unknown> & { uu
     if (!(e instanceof ApiError) || !e.offline) throw e
     const made_at = new Date().toISOString()
     const row: Waiting = { uuid: body.uuid, kind, branch, show, made_at, by, body: kind === 'bill' ? { ...body, offline: true, issued_at: made_at } : body }
-    await (await store()).put('outbox', row)
+    await (await box()).put(row)
     await read()
     return { kept: row }
   }
@@ -99,11 +91,11 @@ export async function send() {
     for (const row of list.filter((w) => !w.problem)) {
       try {
         await post(PATHS[row.kind], row.body)
-        await (await store()).delete('outbox', row.uuid)
+        await (await box()).drop(row.uuid)
         sent++
       } catch (e) {
         if (!(e instanceof ApiError) || e.offline || [401, 402, 419, 429].includes(e.status) || e.status >= 500) break
-        await (await store()).put('outbox', { ...row, problem: { code: e.code, bn: e.bn, en: e.en } })
+        await (await box()).put({ ...row, problem: { code: e.code, bn: e.bn, en: e.en } })
       }
     }
   } finally {
@@ -114,10 +106,10 @@ export async function send() {
 }
 export async function again(row: Waiting) {
   const { problem: _, ...rest } = row
-  await (await store()).put('outbox', rest)
+  await (await box()).put(rest)
   await send()
 }
 export async function drop(uuid: string) {
-  await (await store()).delete('outbox', uuid)
+  await (await box()).drop(uuid)
   await read()
 }

@@ -6,7 +6,7 @@ import { clock, date, num, percent, phone, taka } from '../lib/format'
 import { tr } from '../lib/i18n'
 import type { Bill, GiftCard, Settings } from '../lib/types'
 import { methodWord } from '../lib/words'
-import { Button, Choice, cx } from './ui'
+import { Button, Choice, cx, useWork } from './ui'
 
 type Size = Settings['receipt_size']
 const WIDTH: Record<Size, number> = { '58': 58, '80': 80, a4: 210 }
@@ -90,6 +90,16 @@ export function usePrint() {
   }, [place])
   /** Only what this place holds is printed, though the page may have more papers. A phone goes on at once, so `done` waits for the printer. */
   const print = (page: string, margin = '0', done?: () => void) => {
+    if (__APP__) {
+      // The page of a phone has no window.print, so our plugin opens the print window of the phone with the same page.
+      place.dataset.now = ''
+      const [width, height] = [...page.matchAll(/([\d.]+)mm/g)].map((m) => Number(m[1]))
+      const style = document.createElement('style')
+      style.textContent = `@page { margin: ${margin} }`
+      document.head.append(style)
+      void import('../lib/app').then((m) => m.Paper.print({ name: document.title, width, height })).catch(() => {}).finally(() => { style.remove(); delete place.dataset.now; done?.() })
+      return
+    }
     const style = document.createElement('style')
     style.textContent = `@page { size: ${page}; margin: ${margin} }`
     document.head.append(style)
@@ -100,23 +110,39 @@ export function usePrint() {
   return [place, print] as const
 }
 
+/** The Bluetooth printer of the phone app, once one was chosen on the page "this device". The print window of a phone does not know those. */
+function useSmallPrinter(bill: Partial<Bill>) {
+  const boot = useBoot()
+  const [busy, work] = useWork()
+  const [to, setTo] = useState<{ name: string } | null>(null)
+  useEffect(() => { if (__APP__) void import('../lib/printer').then((m) => setTo(m.canPrint() ? m.printer() : null)) }, [])
+  if (!__APP__ || !to) return null
+  return { busy, go: () => { void work(async () => {
+    const [{ printer, send }, { bytesOf, draw, receiptLines }] = await Promise.all([import('../lib/printer'), import('../lib/roll')])
+    const at = printer()
+    if (at) await send(at, bytesOf(await draw(receiptLines(boot, bill), at.roll, boot.salon.logo)))
+  }); return true } }
+}
+
 /** The receipt as it comes out of the printer, with its size, and the button for it. */
 export function ReceiptPrint({ bill, now }: { bill: Partial<Bill>; now?: boolean }) {
   const boot = useBoot()
   const [size, setSize] = useState<Size>(boot.settings.receipt_size)
   const paper = useRef<HTMLDivElement>(null)
   const [place, open] = usePrint()
+  const small = useSmallPrinter(bill)
   // A roll has no page height, so the page gets the height of the receipt.
-  const print = () => open(size === 'a4' ? 'A4' : `${WIDTH[size]}mm ${Math.ceil((paper.current!.offsetHeight / 96) * 25.4) + 4}mm`)
+  const print = () => small?.go() ?? open(size === 'a4' ? 'A4' : `${WIDTH[size]}mm ${Math.ceil((paper.current!.offsetHeight / 96) * 25.4) + 4}mm`)
   useEffect(() => { if (now) { const t = setTimeout(() => void document.fonts.ready.then(print), 250); return () => clearTimeout(t) } }, [])
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Choice small label={tr('কাগজের মাপ', 'Paper size')} value={size} onChange={setSize} options={[{ value: '58', label: tr('৫৮ মি.মি.', '58 mm') }, { value: '80', label: tr('৮০ মি.মি.', '80 mm') }, { value: 'a4', label: 'A4' }]} />
-        <Button small look="main" icon={Printer} onClick={print}>{tr('প্রিন্ট', 'Print')}</Button>
+        {!small && <Choice small label={tr('কাগজের মাপ', 'Paper size')} value={size} onChange={setSize} options={[{ value: '58', label: tr('৫৮ মি.মি.', '58 mm') }, { value: '80', label: tr('৮০ মি.মি.', '80 mm') }, { value: 'a4', label: 'A4' }]} />}
+        <Button small look="main" icon={Printer} busy={small?.busy} onClick={print}>{tr('প্রিন্ট', 'Print')}</Button>
+        {small && <Button small onClick={() => open('A4')}>{tr('A4 বা PDF', 'A4 or PDF')}</Button>}
       </div>
       <div className="overflow-x-auto border border-rule bg-[#ece4e7] p-3 [scrollbar-width:thin]"><div ref={paper} className={cx('mx-auto w-fit', size === 'a4' && '[zoom:0.45]')}><Paper bill={bill} size={size} /></div></div>
-      {createPortal(<Paper bill={bill} size={size} />, place)}
+      {createPortal(<Paper bill={bill} size={small ? 'a4' : size} />, place)}
     </>
   )
 }

@@ -18,6 +18,7 @@ use App\Models\Paper;
 use App\Models\Place;
 use App\Models\Plan;
 use App\Models\Product;
+use App\Models\PushSub;
 use App\Models\RecipeItem;
 use App\Models\Rental;
 use App\Models\Salon;
@@ -73,14 +74,38 @@ class SessionController extends Controller
         return $this->withKey($request, Doors::KEY, $key, 60 * 24 * 30, ['ok' => true]);
     }
 
+    /** The phone app comes back from the browser with its code. Only the app gets keys this way, never a browser. */
+    public function enter(Request $request): JsonResponse
+    {
+        abort_unless($request->header('X-Salon-App') === '1', 404);
+        $data = $request->validate(['code' => 'required|string|size:48', 'secret' => 'required|string|between:43,128']);
+        [, $key] = $this->doors->open($this->doors->redeem($data['code'], $data['secret']), $request);
+
+        return $this->withKey($request, Doors::KEY, $key, 60 * 24 * 30, ['ok' => true]);
+    }
+
+    /** A demo salon in the phone app, only where SALON_DEMO is on. */
+    public function demo(Request $request): JsonResponse
+    {
+        abort_unless(config('salon.demo') && $request->header('X-Salon-App') === '1', 404);
+        $data = $request->validate(['kind' => 'required|in:ladies,gents', 'as' => 'required|in:owner,manager,reception,staff']);
+        Tenant::use(Salon::where('is_demo', true)->where('kind', $data['kind'])->firstOrFail());
+        [, $key] = $this->doors->open(Member::where('role', $data['as'])->where('is_active', true)->firstOrFail(), $request);
+
+        return $this->withKey($request, Doors::KEY, $key, 60 * 24 * 30, ['ok' => true]);
+    }
+
     public function leave(Request $request): JsonResponse
     {
         $member = Tenant::member();
+        // This phone hears nothing more of the salon.
+        $push = $request->validate(['push' => 'nullable|string|max:1000'])['push'] ?? null;
+        $push && PushSub::where(['hash' => hash('sha256', $push), 'member_id' => $member->id])->delete();
         $request->attributes->get('login')->delete();
         Cookie::queue(Cookie::forget(Doors::KEY, $this->path()));
 
         // Somebody who came from the shop's sign-in is signed out there too, or one click would open the salon again.
-        return response()->json(['next' => $member->hub_user_id && $this->hub->ready() && $request->attributes->get('login')->device_id === null && ! $request->bearerToken() ? $this->hub->closeUrl($member->hub_user_id) : null]);
+        return response()->json(['next' => $member->hub_user_id && $this->hub->ready() && $request->attributes->get('login')->device_id === null ? $this->hub->closeUrl($member->hub_user_id) : null]);
     }
 
     /** Everything the app keeps to work with, also without internet. */

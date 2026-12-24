@@ -190,7 +190,7 @@ function Grid({ data, by, onOpen }: { data: Day; by: 'member' | 'place'; onOpen:
     <>
       {!data.open && <p className="bg-wait-wash px-4 py-1.5 text-sm font-medium text-wait desk:px-7">{tr('এই দিন পার্লার বন্ধ।', 'The salon is closed on this day.')}</p>}
       {queued.length > 0 && <ul className="border-b border-line bg-wait-wash px-4 py-1.5 text-sm text-wait desk:px-7">{queued.map((w) => <li key={w.uuid}><strong>{tr('অপেক্ষমাণ', 'Waiting')}:</strong> {clock(String(w.show.start))}, {String(w.show.name)} ({(w.show.services as string[]).join(', ')}){w.problem && ` · ${tr(w.problem.bn, w.problem.en)}`}</li>)}</ul>}
-      <div ref={box} className="scroll-thin relative h-[calc(100dvh-8rem)] overflow-auto overscroll-contain bg-white max-desk:h-[calc(100dvh-12.2rem)]">
+      <div ref={box} className="scroll-thin relative h-[calc(100dvh-8rem)] overflow-auto overscroll-contain bg-white max-desk:h-[calc(100dvh-12.2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]">
         <div className="grid min-w-full" style={{ gridTemplateColumns: `56px repeat(${columns.length}, minmax(clamp(124px, 15vw, 172px), 1fr))` }}>
           <div className="sticky top-0 left-0 z-20 border-r border-b border-rule bg-ground" />
           {columns.map((c) => (

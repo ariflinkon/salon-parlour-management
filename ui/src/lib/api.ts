@@ -5,9 +5,16 @@ declare global {
   interface Window { __SALON__?: { base: string; brand: Brand } }
 }
 
-/** Where the server is. The page says so itself; the phone app gets it when it is built. */
+/** Where the server is. The page says so itself; the phone app got it when it was built. */
 export const BASE: string = window.__SALON__?.base ?? import.meta.env.VITE_BASE ?? ''
-export const PATH = new URL(BASE || '/', location.href).pathname.replace(/\/$/, '')
+export const PATH = __APP__ ? '' : new URL(BASE || '/', location.href).pathname.replace(/\/$/, '')
+/** For links that go to customers. */
+export const SITE = BASE || location.origin
+
+/** The phone app has no cookie. It keeps its keys itself (lib/app.ts) and sends them along. */
+export const keys: { login?: string; device?: string; keep: (name: 'login' | 'device', key: string | null) => Promise<void> } = { keep: async () => {} }
+const KEYS: Record<string, 'login' | 'device'> = { join: 'device', pin: 'login', enter: 'login', demo: 'login' }
+const head = (): Record<string, string> => ({ 'X-Salon': '1', ...(__APP__ && { 'X-Salon-App': '1', ...(keys.login && { Authorization: `Bearer ${keys.login}` }), ...(keys.device && { 'X-Salon-Device': keys.device }) }) })
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly bn: string, readonly en: string, readonly fields: Record<string, string[]> = {}) {
@@ -42,7 +49,7 @@ export async function api<T = { ok: true }>(method: Method, path: string, body?:
   try {
     answer = await fetch(`${BASE}/api/${path}`, {
       method, credentials: 'same-origin', signal: AbortSignal.timeout(body instanceof FormData ? 60_000 : 15_000),
-      headers: { Accept: 'application/json', 'X-Salon': '1', ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Accept: 'application/json', ...head(), ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) },
       body: body instanceof FormData ? body : body && JSON.stringify(body),
     })
   } catch {
@@ -51,7 +58,10 @@ export async function api<T = { ok: true }>(method: Method, path: string, body?:
   }
   reached(true)
   const data = await answer.json().catch(() => null)
-  if (answer.ok && data !== null) return data as T
+  if (answer.ok && data !== null) {
+    if (__APP__ && KEYS[path] && typeof data.key === 'string') await keys.keep(KEYS[path], data.key)
+    return data as T
+  }
   const error = data?.error
   if (error) {
     if (answer.status === 401 && error.code === 'SIGNED_OUT') onSignedOut(path)
@@ -77,19 +87,22 @@ export const put = <T = { ok: true }>(path: string, body: object = {}) => api<T>
 export const del = (path: string) => api('DELETE', path)
 
 export const problem = (e: unknown) => (e instanceof ApiError ? e.text : tr('কাজটি হয়নি। আবার চেষ্টা করুন।', 'That did not work. Try again.'))
-export const uuid = () => crypto.randomUUID()
+/** An iPhone app may lack randomUUID, as its pages have an address of their own kind. */
+export const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0]! & (15 >> (+c / 4)))).toString(16))
 
 const blob = async (path: string, code: string, bn: string, en: string): Promise<Blob> => {
-  const answer = await fetch(`${BASE}/api/${path}`, { credentials: 'same-origin', headers: { 'X-Salon': '1' }, signal: AbortSignal.timeout(120_000) })
+  const answer = await fetch(`${BASE}/api/${path}`, { credentials: 'same-origin', headers: head(), signal: AbortSignal.timeout(120_000) })
   if (!answer.ok) throw new ApiError(answer.status, code, bn, en)
   return answer.blob()
 }
 /** A picture that only somebody signed in may see. */
 export const picture = (path: string) => blob(path, 'PICTURE', 'ছবিটি দেখা যাচ্ছে না।', 'The picture cannot be shown.')
 /** A file for the computer or the phone. */
-export async function download(path: string, name: string) {
+export const download = async (path: string, name: string) => save(await blob(path, 'FILE', 'ফাইলটি নামানো যায়নি। আবার চেষ্টা করুন।', 'The file could not be downloaded. Try again.'), name)
+export async function save(file: Blob, name: string) {
+  if (__APP__) return (await import('./app')).give(file, name)
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(await blob(path, 'FILE', 'ফাইলটি নামানো যায়নি। আবার চেষ্টা করুন।', 'The file could not be downloaded. Try again.'))
+  link.href = URL.createObjectURL(file)
   link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000)

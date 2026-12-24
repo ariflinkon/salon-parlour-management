@@ -11,6 +11,7 @@ use App\Models\Salon;
 use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -40,6 +41,30 @@ class Doors
             'expires_at' => $device && $device->member_id === null ? now()->addHours(14) : now()->addDays(30), 'seen_at' => now()]);
 
         return [$login, $key];
+    }
+
+    /**
+     * The owner signs in in the browser of the phone. What goes back to the app is a code that works once, for two minutes, and only together
+     * with the secret whose hash (the challenge) the app sent along at the start. Another app that catches the address can do nothing with it.
+     */
+    public function code(Member $member, string $challenge): string
+    {
+        $code = Str::random(48);
+        Cache::put('enter:'.self::hash($code), ['salon' => $member->salon_id, 'member' => $member->id, 'challenge' => $challenge], 120);
+
+        return $code;
+    }
+
+    /** The person of a code, who becomes the one of this request. */
+    public function redeem(string $code, string $secret): Member
+    {
+        $kept = Cache::pull('enter:'.self::hash($code));
+        if ($kept === null || ! hash_equals($kept['challenge'], rtrim(strtr(base64_encode(hash('sha256', $secret, true)), '+/', '-_'), '='))) {
+            throw new Refused('SIGN_IN', 'ঢোকা সম্পূর্ণ হয়নি। আবার চেষ্টা করুন।', 'Signing in was not finished. Try again.');
+        }
+        Tenant::use(Salon::findOrFail($kept['salon']));
+
+        return Member::where('is_active', true)->findOrFail($kept['member']);
     }
 
     public function find(Request $request): ?Login

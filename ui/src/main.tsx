@@ -3,7 +3,7 @@ import { lazy, StrictMode, Suspense, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import './index.css'
-import { ApiError, BASE, PATH, whenSignedOut } from './lib/api'
+import { ApiError, BASE, keys, PATH, whenSignedOut } from './lib/api'
 import { BootProvider, isBoss, isDesk, isOwner, paysStaff, Sync, useBootQuery, useLang } from './lib/boot'
 import { forget } from './lib/offline'
 import type { Boot } from './lib/types'
@@ -58,6 +58,9 @@ const Expenses = lazy(() => import('./pages/Expenses'))
 const Profit = lazy(() => import('./pages/Profit'))
 const Branches = lazy(() => import('./pages/Branches'))
 const Notices = lazy(() => import('./pages/Notices'))
+const DevicePage = lazy(() => import('./pages/Device'))
+// Only in the phone app: the lock, the back button and what a notification opens.
+const PhoneGate = __APP__ ? lazy(() => import('./parts/PhoneGate')) : null
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 
 // "always": without internet a question is asked too, and answered from what was kept.
@@ -65,7 +68,7 @@ const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'alwa
 
 function Salon() {
   const boot = useBootQuery()
-  useEffect(() => whenSignedOut((path) => { void forget(); client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'boot' && q.queryKey[0] !== 'door' })
+  useEffect(() => whenSignedOut((path) => { void forget(); if (__APP__) void keys.keep('login', null); client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'boot' && q.queryKey[0] !== 'door' })
     // The question of the start itself already leads to the door; asking it again would go round for ever.
     if (path !== 'boot') void client.resetQueries({ queryKey: ['boot'] }) }), [])
   if (boot.error instanceof ApiError && boot.error.status === 401) return <Door />
@@ -110,11 +113,12 @@ function Inside({ boot }: { boot: Boot }) {
                   {isBoss(boot) && <><Route path="duty" element={<DutyPage />} /><Route path="quality" element={<QualityPage />} /></>}
                   {paysStaff(boot) && <><Route path="pay" element={<PayList />} /><Route path="pay/:id" element={<PayMember />} /><Route path="profit" element={<Profit />} /></>}
                   {isBoss(boot) && <><Route path="club" element={<Club />} /><Route path="expenses" element={<Expenses />} /></>}
+                  <Route path="device" element={<DevicePage />} />
                   {!isOwner(boot) && <Route path="my" element={<MyPay />} />}
                   {isOwner(boot) && <><Route path="settings" element={<SettingsPage />} /><Route path="branches" element={<Branches />} /><Route path="notices" element={<Notices />} /></>}
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
-              ) : <Routes><Route index element={<MyDay />} /><Route path="my" element={<MyPay />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>}
+              ) : <Routes><Route index element={<MyDay />} /><Route path="my" element={<MyPay />} /><Route path="device" element={<DevicePage />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>}
             </Suspense>
           </Shell>
         </Sync>
@@ -134,6 +138,7 @@ function App() {
   return (
     // A new language draws everything anew: the words are chosen while drawing.
     <ToastProvider key={lang}>
+      <Suspense>{PhoneGate && <PhoneGate />}</Suspense>
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="b/:slug" element={<BookPage />} />
@@ -152,6 +157,8 @@ function App() {
 // The service worker answers for /salon/ and not for /salon, so the first page keeps its slash and opens without internet too.
 if (PATH && location.pathname === PATH) history.replaceState(null, '', `${PATH}/${location.search}`)
 
+if (__APP__) await (await import('./lib/app')).start()
+
 createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={client}><BrowserRouter basename={`${PATH}/`}><App /></BrowserRouter></QueryClientProvider></StrictMode>)
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register(`${BASE}/sw.js`).catch(() => {})
+if (!__APP__ && 'serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register(`${BASE}/sw.js`).catch(() => {})

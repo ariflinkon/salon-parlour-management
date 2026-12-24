@@ -12,7 +12,6 @@ use App\Models\Product;
 use App\Models\PushSub;
 use App\Models\Salon;
 use App\Models\StockBatch;
-use App\Services\Notices;
 use App\Support\Sheet;
 use App\Support\Tenant;
 use App\Support\Vault;
@@ -157,7 +156,8 @@ class BranchTest extends TestCase
             }
         };
         $this->app->instance('push.client', $post);
-        Tenant::for($this->salon, fn () => Notices::push(Notice::create(['kind' => 'void', 'data' => ['number' => 12, 'amount' => 50000, 'reason' => 'secret words']])));
+        config(['salon.push_in_tests' => true]);
+        $this->by($this->member($this->salon, 'manager'), 'POST', "bills/{$this->bill($this->owner, $this->member($this->salon))['id']}/void", ['reason' => 'secret words'])->assertOk();
         $this->assertCount(2, $post->sent);
         $this->assertStringNotContainsString('secret', (string) $post->sent[0]->getBody());
         $this->assertStringStartsWith('vapid ', $post->sent[0]->getHeaderLine('Authorization'));

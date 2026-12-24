@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { at, cleanPhone, clock, grouped, poisha } from './format.ts'
 import { equalShares, givenAway, offerFits, passPrices, priceOf, split, sums, type Line } from './money.ts'
+import { raster } from './roll.ts'
 import type { OfferRule, Pass, Service } from './types.ts'
 
 const line = (price: number, qty = 1, list = price): Line => ({ key: 'a', name: 'x', length: '', qty, price, own: false, list, staff: [] })
@@ -61,5 +62,15 @@ describe('people and time', () => {
   it('says the time as people do', () => {
     expect([clock('2026-12-24T14:30'), clock('2026-12-24T09:05'), clock(0)]).toEqual(['দুপুর ২:৩০', 'সকাল ৯:০৫', 'রাত ১২:০০'])
     expect(at('2026-12-31', 1450)).toBe('2027-01-01T00:10')
+  })
+})
+
+describe('the small printer', () => {
+  it('gets the receipt as dots, in strips, with its size before each', () => {
+    const [wide, high] = [16, 3]
+    const pixels = new Uint8ClampedArray(wide * high * 4).fill(255)
+    pixels.set([0, 0, 0], 0)                                                  // the first dot of the first row
+    pixels.set([0, 0, 0], (2 * wide + 15) * 4)                                // the last of the last
+    expect([...raster(pixels, wide, high, 2)]).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0, 2, 0, 2, 0, 0x80, 0, 0, 0, 0x1d, 0x76, 0x30, 0, 2, 0, 1, 0, 0, 1, 0x1b, 0x64, 4, 0x1d, 0x56, 0x42, 0])
   })
 })
