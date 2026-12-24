@@ -46,7 +46,7 @@ class BillController extends Controller
             'items.*.qty' => 'nullable|integer|between:1,1000', 'items.*.unit_price' => 'nullable|integer|between:0,100000000', 'items.*.length' => 'nullable|in:short,medium,long,extra',
             'items.*.staff' => 'nullable|array|max:8', 'items.*.staff.*.member_id' => ['required', 'integer', self::own('members')], 'items.*.staff.*.share' => 'nullable|integer|between:1,10000',
             'discount' => 'nullable|integer|min:0|max:100000000', 'discount_reason' => 'nullable|string|max:190', 'tips' => 'nullable|array|max:20', 'tips.*.member_id' => ['required', 'integer', self::own('members')], 'tips.*.amount' => 'required|integer|min:0|max:100000000',
-            'payments' => 'nullable|array|max:8', 'payments.*.method' => 'required|in:'.self::METHODS, 'payments.*.amount' => 'required|integer|min:0|max:1000000000', 'payments.*.trx' => 'nullable|string|max:60', 'issued_at' => 'nullable|date', 'offline' => 'nullable|boolean',
+            'payments' => 'nullable|array|max:8', 'payments.*.method' => 'required|in:'.self::METHODS, 'payments.*.amount' => 'required|integer|min:0|max:1000000000', 'payments.*.trx' => 'nullable|string|max:60', 'issued_at' => 'nullable|date', 'offline' => 'nullable|boolean', 'token_uuid' => 'nullable|uuid',
         ]);
         $customer = app(Bookings::class)->customer($data['customer_id'] ?? null, $data['name'] ?? null, $data['phone'] ?? null);
         $bill = $this->billing->issue(Tenant::branch(), ['customer_id' => $customer?->id] + $data);

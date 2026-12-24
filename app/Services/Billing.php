@@ -99,6 +99,8 @@ class Billing
                 $booking->status !== 'done' && in_array($booking->status, ['confirmed', 'serving'], true) && app(Bookings::class)->to($booking, 'done');
                 Token::where('booking_id', $booking->id)->where('status', 'serving')->update(['status' => 'done']);
             }
+            // Without internet a walk-in is billed straight from the queue, with no booking in between.
+            isset($in['token_uuid']) && Token::where('uuid', $in['token_uuid'])->where('status', 'waiting')->update(['status' => 'done']);
             $discount > 0 && Audits::note('bill.discount', "#{$bill->number}", ['discount' => $discount, 'subtotal' => $subtotal, 'reason' => $in['discount_reason'] ?? null]);
 
             return $bill;

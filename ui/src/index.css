@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@import "@fontsource-variable/anek-bangla/standard.css";
+
+/*
+ * The design tokens. Berry for what can be pressed and for the frame, copper-rose only for highlights and icons. The brand colours come from
+ * the server, so a super admin changes them for everybody without a release. Surfaces are flat and ruled like an appointment book.
+ */
+:root {
+  --brand: #6b1f3d;
+  --brand-deep: #4a1229;
+  --accent: #b4654a;
+}
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-brand: var(--brand);
+  --color-deep: var(--brand-deep);
+  --color-accent: var(--accent);
+  --color-ground: #faf7f8;
+  --color-ink: #241a1e;
+  --color-soft: #6a5a61;
+  --color-line: #e7dde1;
+  --color-rule: #cfc0c6;
+  --color-wash: color-mix(in srgb, var(--brand) 7%, white);
+  --color-ok: #2e7d4f;
+  --color-run: #2f6690;
+  --color-wait: #a86400;
+  --color-bad: #c0281e;
+  --color-ok-wash: #e9f3ec;
+  --color-run-wash: #e8f0f6;
+  --color-wait-wash: #fbf1e0;
+  --color-bad-wash: #fbeae8;
+  --font-sans: "Anek Bangla Variable", "Anek Bangla", sans-serif;
+  --radius-*: initial;
+  --radius: 4px;
+  --text-xs: 13px;
+  --text-xs--line-height: 1.45;
+  --text-sm: 15px;
+  --text-sm--line-height: 1.5;
+  --text-base: 16.5px;
+  --text-base--line-height: 1.55;
+  --text-lg: 19px;
+  --text-lg--line-height: 1.4;
+  --text-xl: 23px;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 30px;
+  --text-2xl--line-height: 1.2;
+  --breakpoint-desk: 60rem;
+}
+@layer base {
+  * { border-color: var(--color-line); }
+  html { background: var(--color-ground); color: var(--color-ink); -webkit-text-size-adjust: 100%; }
+  body { font-family: var(--font-sans); font-size: 16.5px; line-height: 1.55; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  h1, h2, h3 { font-weight: 650; font-stretch: 92%; line-height: 1.3; }
+  button, a, select, label { touch-action: manipulation; }
+  button:not(:disabled), select, summary, [role="button"] { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  ::selection { background: color-mix(in srgb, var(--accent) 30%, white); }
+  input::placeholder, textarea::placeholder { color: #8c7c83; }
+  dialog { margin: 0; max-width: none; max-height: none; color: inherit; }
+  dialog::backdrop { background: rgb(36 26 30 / 0.45); }
+}
+@utility narrow { font-stretch: 84%; }
+@utility scroll-thin { scrollbar-width: thin; scrollbar-color: var(--color-rule) transparent; }
+/* The time a colour or a mask needs by itself. The person is free, the chair is not. */
+@utility hatch { background-image: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, currentColor 22%, transparent) 5px 6px); }
+
+@keyframes rise { from { transform: translateY(12px); opacity: 0 } }
+@keyframes slide { from { transform: translateX(28px); opacity: 0 } }
+dialog[open] > .panel { animation: rise 0.16s ease-out; }
+@media (min-width: 60rem) { dialog[open] > .panel.side { animation-name: slide; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+@media print {
+  html, body { background: #fff; }
+  body > :not(#print) { display: none !important; }
+}
+@media screen { #print { display: none; } }
+@layer base { .bg-brand :focus-visible, .bg-brand:focus-visible { outline-color: #fff; outline-offset: -3px; } }

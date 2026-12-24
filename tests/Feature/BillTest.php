@@ -132,10 +132,12 @@ class BillTest extends TestCase
     {
         $salon = $this->salon();
         [$desk, $a, $service] = [$this->member($salon, 'reception'), $this->member($salon), $this->service($salon)];
-        $bill = ['uuid' => (string) Str::uuid(), 'offline' => true, 'issued_at' => '2026-12-23T19:30:00+06:00'];
+        $token = $this->by($desk, 'POST', 'tokens', ['uuid' => (string) Str::uuid(), 'services' => [['id' => $service->id]]])->json('token.uuid');
+        $bill = ['uuid' => (string) Str::uuid(), 'token_uuid' => $token, 'offline' => true, 'issued_at' => '2026-12-23T19:30:00+06:00'];
         $send = fn () => $this->sell($desk, [['service_id' => $service->id, 'staff' => [['member_id' => $a->id]]]], [['method' => 'cash', 'amount' => 50000]], $bill);
         $id = $send()->assertCreated()->assertJsonPath('bill.issued_at', '2026-12-23T19:30')->assertJsonPath('bill.was_offline', true)->json('bill.id');
         $send()->assertCreated()->assertJsonPath('bill.id', $id);
+        $this->by($desk, 'GET', 'tokens')->assertJsonPath('tokens.0.status', 'done');
         $this->assertSame(['cash' => 50000, 'service_income' => -50000], $this->accounts($salon));
     }
 
