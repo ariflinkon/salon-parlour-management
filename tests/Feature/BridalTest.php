@@ -272,10 +272,11 @@ class BridalTest extends TestCase
         $this->by($this->owner, 'DELETE', "photos/$photo")->assertOk();
         $this->assertSame([], Storage::disk('local')->allFiles('photos'));
 
+        $this->assertSame(0, Photo::withoutGlobalScopes()->count());
+
         // The package has room for one gigabyte.
         Tenant::for($this->salon, fn () => Photo::create(['uuid' => (string) Str::uuid(), 'customer_id' => $file['customer']['id'], 'kind' => 'idea', 'bytes' => 1024 ** 3, 'created_by' => $this->owner->id]));
         $this->withHeaders(['X-Salon' => '1'])->by($this->owner, 'POST', "bridal/{$file['id']}/photos", ['file' => UploadedFile::fake()->image('look.jpg', 400, 300)])->assertStatus(403)->assertJsonPath('error.code', 'STORAGE_FULL');
-        $this->assertSame(0, Photo::withoutGlobalScopes()->count());
     }
 
     public function test_home_service_takes_the_way_there_and_back_and_no_chair(): void
