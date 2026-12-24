@@ -19,6 +19,11 @@ class Refused extends RuntimeException
         return new self('BUSY', 'এই সময়ে স্টাফ, চেয়ার বা রুম আগে থেকেই বুক করা আছে।', 'The person, chair or room is already taken at this time.', 409, $details);
     }
 
+    public static function package(): self
+    {
+        return new self('NOT_IN_PACKAGE', 'আপনার প্যাকেজে ব্রাইডাল ও হোম সার্ভিস নেই।', 'Your package does not include bridal and home service.', 403);
+    }
+
     public function render(): JsonResponse
     {
         return response()->json(['error' => ['code' => $this->reason, 'bn' => $this->bn, 'en' => $this->en] + $this->details], $this->status);

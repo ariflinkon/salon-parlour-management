@@ -2,14 +2,17 @@
 
 use App\Http\Controllers\Api\BillController;
 use App\Http\Controllers\Api\BookingController;
+use App\Http\Controllers\Api\BridalController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\MyController;
+use App\Http\Controllers\Api\PhotoController;
 use App\Http\Controllers\Api\PublicController;
 use App\Http\Controllers\Api\QueueController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\ShareController;
+use App\Http\Controllers\Api\VisitController;
 use Illuminate\Support\Facades\Route;
 
 // ---------------------------------------------------------------- the door
@@ -19,6 +22,8 @@ Route::post('pin', [SessionController::class, 'pin'])->middleware('throttle:20,1
 
 // ---------------------------------------------------------------- everybody: the booking page and the TV
 Route::controller(PublicController::class)->prefix('public')->group(function (): void {
+    Route::get('q/{code}', 'quote')->where('code', '[a-z0-9]{20}')->middleware('throttle:60,1');
+    Route::post('q/{code}/accept', 'accept')->where('code', '[a-z0-9]{20}')->middleware('throttle:10,10');
     Route::get('tv/{key}', 'tv')->where('key', '[A-Za-z0-9]{32}')->middleware('throttle:60,1');
     Route::get('{slug}', 'salon')->middleware('throttle:60,1');
     Route::get('{slug}/times', 'times')->middleware('throttle:60,1');
@@ -32,6 +37,9 @@ Route::middleware('signed-in')->group(function (): void {
     Route::post('leave', [SessionController::class, 'leave'])->name('session.leave');
     Route::get('my/day', [MyController::class, 'day']);
     Route::post('my/bookings/{booking}/status', [MyController::class, 'status']);
+    Route::post('my/visits/{visit}', [MyController::class, 'check']);
+    Route::post('my/jobs/{check}', [MyController::class, 'job']);
+    Route::get('photos/{photo:uuid}', [PhotoController::class, 'show']);
 
     // -------------------------------------------------------------- the counter
     Route::middleware('role:owner,manager,reception')->group(function (): void {
@@ -73,6 +81,28 @@ Route::middleware('signed-in')->group(function (): void {
             Route::get('customers/{customer}', 'show');
             Route::put('customers/{customer}', 'update');
         });
+        Route::controller(BridalController::class)->prefix('bridal')->group(function (): void {
+            Route::get('/', 'index');
+            Route::get('days', 'days');
+            Route::post('/', 'store')->middleware('has:bridal');
+            Route::get('{file}', 'show');
+            Route::put('{file}', 'update');
+            Route::post('{file}/accept', 'accept');
+            Route::post('{file}/book', 'book')->middleware('has:bridal');
+            Route::post('{file}/pay', 'pay');
+            Route::post('{file}/cancel', 'cancel');
+            Route::post('{file}/return', 'giveBack')->middleware('role:owner,manager');
+            Route::post('{file}/checks', 'addCheck');
+            Route::put('{file}/checks/{check}', 'check');
+            Route::delete('{file}/checks/{check}', 'dropCheck');
+            Route::post('{file}/photos', 'photo');
+        });
+        Route::delete('photos/{photo:uuid}', [PhotoController::class, 'destroy']);
+        Route::controller(VisitController::class)->prefix('visits')->group(function (): void {
+            Route::get('/', 'index');
+            Route::post('{visit}/check', 'check');
+            Route::post('{visit}/kit', 'kit');
+        });
         Route::post('share', [ShareController::class, 'count']);
         Route::post('messages', [ShareController::class, 'send']);
     });
@@ -94,6 +124,11 @@ Route::middleware('signed-in')->group(function (): void {
             Route::post('products', 'saveProduct');
             Route::put('products/{product}', 'saveProduct');
             Route::post('products/{product}/stock', 'stock');
+            Route::post('areas', 'saveArea');
+            Route::put('areas/{area}', 'saveArea');
+            Route::post('packages', 'savePackage');
+            Route::put('packages/{package}', 'savePackage');
+            Route::post('bridal-services', 'bridalServices');
         });
     });
 

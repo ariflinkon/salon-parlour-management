@@ -42,8 +42,13 @@ class SettingsController extends Controller
             'receipt_size' => 'sometimes|in:58,80,a4', 'receipt_note' => 'sometimes|nullable|string|max:200', 'discount_limit' => 'sometimes|array:reception,manager', 'discount_limit.*' => 'integer|between:0,10000',
             'online' => 'sometimes|boolean', 'online_prices' => 'sometimes|boolean', 'online_staff' => 'sometimes|boolean', 'online_days' => 'sometimes|integer|between:1,90', 'online_notice' => 'sometimes|integer|between:0,2880',
             'online_note' => 'sometimes|nullable|string|max:500', 'deposit' => 'sometimes|integer|between:0,10000000', 'step' => 'sometimes|in:5,10,15,20,30,60', 'wallets' => 'sometimes|array:bkash,nagad', 'wallets.*' => 'nullable|string|max:20',
+            'bridal_per_day' => 'sometimes|nullable|integer|between:1,50', 'bridal_advance' => 'sometimes|integer|between:0,10000', 'quote_days' => 'sometimes|integer|between:1,90', 'bridal_terms' => 'sometimes|array:cancel,change,refund', 'bridal_terms.*' => 'required|string|max:1000',
+            'bridal_checks' => 'sometimes|array|max:30', 'bridal_checks.*' => 'required|string|max:160', 'home_kit' => 'sometimes|array|max:30', 'home_kit.*' => 'required|string|max:80', 'home_contact' => 'sometimes|array:name,phone', 'home_contact.name' => 'nullable|string|max:80', 'home_contact.phone' => 'nullable|string|max:20',
         ]);
         $salon = Tenant::salon();
+        if (filled($data['home_contact']['phone'] ?? null)) {
+            $data['home_contact']['phone'] = Phone::clean($data['home_contact']['phone']) ?? throw new Refused('PHONE', 'মোবাইল নম্বরটি ঠিক নেই। ১১ সংখ্যার নম্বর দিন।', 'The mobile number is not right. Enter 11 digits.');
+        }
         if (isset($data['wallets'])) {
             foreach ($data['wallets'] as $name => $number) {
                 $data['wallets'][$name] = filled($number) ? (Phone::clean($number) ?? throw new Refused('PHONE', 'মোবাইল নম্বরটি ঠিক নেই। ১১ সংখ্যার নম্বর দিন।', 'The mobile number is not right. Enter 11 digits.')) : null;

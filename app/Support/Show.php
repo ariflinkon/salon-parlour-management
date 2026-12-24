@@ -7,9 +7,11 @@ use App\Models\BillItem;
 use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Customer;
+use App\Models\HomeVisit;
 use App\Models\Member;
 use App\Models\Service;
 use App\Models\Token;
+use App\Models\VisitCheck;
 
 /** What the app is told about each thing. A phone number leaves only through customer(), which staff never reach. */
 class Show
@@ -40,8 +42,16 @@ class Show
             'starts_at' => $booking->starts_at->format(self::TIME), 'ends_at' => $booking->ends_at->format(self::TIME), 'want_gender' => $booking->want_gender, 'note' => $booking->note, 'cancel_reason' => $booking->cancel_reason,
             'series' => $booking->series !== null, 'reminded_at' => $booking->reminded_at?->format(self::TIME), 'version' => $booking->version ?? 1, 'customer' => self::customer($booking->customer),
             'items' => $booking->items->map(self::item(...))->all(),
+            'visit' => self::visit($booking->visit), 'event' => $booking->event ? ['file_id' => $booking->event->bridal_file_id, 'kind' => $booking->event->kind] : null,
             'deposits' => self::seesPhones() && $booking->relationLoaded('deposits') ? $booking->deposits->map(fn ($d): array => ['id' => $d->id, 'method' => $d->method, 'trx' => $d->trx, 'amount' => $d->amount, 'status' => $d->status])->all() : [],
         ];
+    }
+
+    /** Work at the home of the customer. @return array<string, mixed>|null */
+    public static function visit(?HomeVisit $visit): ?array
+    {
+        return $visit ? ['id' => $visit->id, 'area_id' => $visit->area_id, 'area' => $visit->area?->name, 'address' => $visit->address, 'contact' => $visit->contact, 'travel_min' => $visit->travel_min, 'charge' => $visit->charge, 'kit' => $visit->kit,
+            'checks' => $visit->checks->map(fn (VisitCheck $c): array => ['member_id' => $c->member_id, 'kind' => $c->kind, 'at' => $c->at->format(self::TIME)])->all()] : null;
     }
 
     /** @return array<string, mixed> */
@@ -76,7 +86,7 @@ class Show
     /** @return array<string, mixed> */
     public static function bill(Bill $bill, bool $whole = true): array
     {
-        $head = ['id' => $bill->id, 'uuid' => $bill->uuid, 'number' => $bill->number, 'status' => $bill->status, 'issued_at' => $bill->issued_at->format(self::TIME), 'customer' => self::customer($bill->customer), 'subtotal' => $bill->subtotal, 'discount' => $bill->discount,
+        $head = ['id' => $bill->id, 'uuid' => $bill->uuid, 'bridal_file_id' => $bill->bridal_file_id, 'number' => $bill->number, 'status' => $bill->status, 'issued_at' => $bill->issued_at->format(self::TIME), 'customer' => self::customer($bill->customer), 'subtotal' => $bill->subtotal, 'discount' => $bill->discount,
             'tips' => $bill->tips, 'total' => $bill->total, 'paid' => $bill->paid(), 'refunded' => $bill->refunded(), 'due' => $bill->due(), 'was_offline' => $bill->was_offline];
 
         return $whole ? $head + [

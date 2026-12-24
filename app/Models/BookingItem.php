@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToSalon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 class BookingItem extends Model
@@ -33,6 +34,12 @@ class BookingItem extends Model
     public function place(): BelongsTo
     {
         return $this->belongsTo(Place::class);
+    }
+
+    /** The line of the bridal file this was booked for. */
+    public function bridal(): HasOne
+    {
+        return $this->hasOne(BridalItem::class);
     }
 
     /** The end, with the waiting time in it. */

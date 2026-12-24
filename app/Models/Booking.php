@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToSalon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 class Booking extends Model
@@ -45,6 +46,17 @@ class Booking extends Model
     public function bills(): HasMany
     {
         return $this->hasMany(Bill::class);
+    }
+
+    public function visit(): HasOne
+    {
+        return $this->hasOne(HomeVisit::class);
+    }
+
+    /** The bridal event this booking was made for. */
+    public function event(): HasOne
+    {
+        return $this->hasOne(BridalEvent::class);
     }
 
     public function holds(): bool

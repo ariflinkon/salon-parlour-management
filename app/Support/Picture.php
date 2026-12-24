@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Exceptions\Refused;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 
 /** A picture somebody uploaded is drawn again, so nothing but the picture is kept: no place where it was taken, no hidden code. */
@@ -10,6 +11,26 @@ class Picture
 {
     /** @return string the name of the file in the folder */
     public static function keep(string $bytes, string $folder, int $most): string
+    {
+        $png = self::drawn($bytes, $most);
+        $name = substr(hash('sha256', $png), 0, 32).'.png';
+        Storage::disk('local')->put("$folder/$name", $png);
+
+        return $name;
+    }
+
+    /** The picture of a customer: a JPEG, locked with the key of the server, in a folder no address leads to. */
+    public static function lock(string $bytes, string $path): void
+    {
+        Storage::disk('local')->put($path, Crypt::encryptString(self::drawn($bytes, 1600, true)));
+    }
+
+    public static function unlock(string $path): string
+    {
+        return Crypt::decryptString(Storage::disk('local')->get($path) ?? abort(404));
+    }
+
+    private static function drawn(string $bytes, int $most, bool $photo = false): string
     {
         $size = @getimagesizefromstring($bytes);
         // Looked at before it is opened: a small file can hold a picture that fills the memory.
@@ -21,13 +42,12 @@ class Picture
         $small = imagecreatetruecolor($width, $height);
         imagealphablending($small, false);
         imagesavealpha($small, true);
+        $photo && imagefill($small, 0, 0, imagecolorallocate($small, 255, 255, 255));
+        $photo && imagealphablending($small, true);
         imagecopyresampled($small, $image, 0, 0, 0, 0, $width, $height, $size[0], $size[1]);
         ob_start();
-        imagepng($small);
-        $png = (string) ob_get_clean();
-        $name = substr(hash('sha256', $png), 0, 32).'.png';
-        Storage::disk('local')->put("$folder/$name", $png);
+        $photo ? imagejpeg($small, null, 84) : imagepng($small);
 
-        return $name;
+        return (string) ob_get_clean();
     }
 }

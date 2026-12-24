@@ -19,6 +19,17 @@ class Defaults
         'online_note' => null,
         'deposit' => 0,                                             // poisha asked in advance for an online booking; 0 for none
         'wallets' => ['bkash' => null, 'nagad' => null, 'qr' => null],
+        'bridal_per_day' => 3,                                      // brides on one day; null for no limit
+        'bridal_advance' => 4000,                                   // of 10,000: the first instalment that is proposed
+        'quote_days' => 7,                                          // how long the prices of a quotation stand
+        'bridal_terms' => [
+            'cancel' => 'বিয়ের ১৫ দিনের কম আগে বাতিল করলে অগ্রিমের টাকা ফেরত হবে না।',
+            'change' => 'তারিখ বদলাতে চাইলে অন্তত ১০ দিন আগে জানাতে হবে। নতুন তারিখ খালি থাকলে একবার বিনা খরচে বদলানো যাবে।',
+            'refund' => '১৫ দিনের বেশি আগে বাতিল করলে অগ্রিমের অর্ধেক ৭ দিনের মধ্যে ফেরত দেওয়া হবে।',
+        ],
+        'bridal_checks' => ['ট্রায়ালের ছবি ও পছন্দ মিলিয়ে দেখা', 'গয়না ও ওড়নার পিন গুছিয়ে রাখা', 'মেকআপ কিট ও ব্রাশ পরিষ্কার', 'আগের দিন কনেকে ফোন করা', 'শাড়ি বা লেহেঙ্গা আয়রন করা আছে কি না জানা'],
+        'home_kit' => ['মেকআপ কিট', 'ব্রাশ সেট', 'হেয়ার ড্রায়ার ও আয়রন', 'রিং লাইট', 'এক্সটেনশন কর্ড', 'তোয়ালে ও কেপ'],
+        'home_contact' => ['name' => null, 'phone' => null],        // whom staff call when something happens at a home
         'step' => 15,                                               // minutes between the times offered
     ];
 

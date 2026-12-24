@@ -23,6 +23,9 @@ class Planner
     /** @var array<string, true> "m12:5971234" => true */
     private array $taken = [];
 
+    /** @var array<string, true> the part of it that belongs to the booking being planned */
+    private array $own = [];
+
     /** @var Collection<int, Member> */
     private Collection $members;
 
@@ -89,7 +92,7 @@ class Planner
     /**
      * One service after the other from this moment, each with somebody who is free and a free place.
      *
-     * @param  list<array{service: Service, member?: ?int, gender?: ?string, place?: ?int}>  $wanted
+     * @param  list<array{service: Service, member?: ?int, gender?: ?string, place?: ?int, work?: int, travel?: ?int}>  $wanted  work: other minutes than the service has; travel: minutes to the home of the customer, where no chair of the salon is needed
      * @param  bool  $hours  whether the working hours count
      * @return list<array{service: Service, member: Member, place: ?Place, start: Carbon}>|null
      */
@@ -98,15 +101,19 @@ class Planner
         [$found, $at, $before] = [[], $start->copy(), null];
         foreach ($wanted as $one) {
             $service = $one['service'];
-            $needs = self::needs($at, $service->work_min, $service->wait_min, $service->finish_min);
+            $work = $one['work'] ?? $service->work_min;
+            $minutes = $work + $service->wait_min + $service->finish_min;
+            $needs = self::needs($at, $work, $service->wait_min, $service->finish_min);
+            $travel = $one['travel'] ?? null;
+            $road = $travel ? [...self::pieces($at->copy()->subMinutes($travel), $travel), ...self::pieces($at->copy()->addMinutes($minutes), $travel)] : [];
             $member = $this->able($service, $one['member'] ?? null, $one['gender'] ?? null)
-                ->filter(fn (Member $m) => (! $hours || $this->worksThen($m, $at, $service->minutes())) && $this->free('m', $m->id, $needs['member']))
+                ->filter(fn (Member $m) => (! $hours || $this->worksThen($m, $at, $minutes)) && $this->free('m', $m->id, $needs['member']) && $this->free('m', $m->id, $road, true))
                 ->sortBy(fn (Member $m) => [$before?->id === $m->id ? 0 : 1, $this->load[$m->id] ?? 0, $m->sort, $m->id])->first();
             if ($member === null) {
                 return null;
             }
             $place = null;
-            if ($service->place !== 'none') {
+            if ($service->place !== 'none' && $travel === null) {
                 $own = $this->places->where('kind', $service->place)->when($one['place'] ?? null, fn ($places, $id) => $places->where('id', $id));
                 $place = $own->first(fn (Place $p) => $this->free('p', $p->id, $needs['place']));
                 // A salon that has listed no place of this kind is not held up by it.
@@ -114,9 +121,9 @@ class Planner
                     return null;
                 }
             }
-            $found[] = ['service' => $service, 'member' => $member, 'place' => $place, 'start' => $at->copy()];
+            $found[] = ['service' => $service, 'member' => $member, 'place' => $place, 'start' => $at->copy(), 'work' => $work];
             $before = $member;
-            $at->addMinutes($service->minutes());
+            $at->addMinutes($minutes);
         }
 
         return $found;
@@ -126,9 +133,9 @@ class Planner
     public function take(array $plan): void
     {
         foreach ($plan as $one) {
-            $needs = self::needs($one['start'], $one['service']->work_min, $one['service']->wait_min, $one['service']->finish_min);
+            $needs = self::needs($one['start'], $one['work'], $one['service']->wait_min, $one['service']->finish_min);
             foreach ($needs['member'] as $slot) {
-                $this->taken['m'.$one['member']->id.':'.$slot] = true;
+                $this->taken['m'.$one['member']->id.':'.$slot] = $this->own['m'.$one['member']->id.':'.$slot] = true;
             }
             foreach ($one['place'] ? $needs['place'] : [] as $slot) {
                 $this->taken['p'.$one['place']->id.':'.$slot] = true;
@@ -136,11 +143,11 @@ class Planner
         }
     }
 
-    /** @param list<int> $slots */
-    private function free(string $kind, int $id, array $slots): bool
+    /** @param list<int> $slots @param bool $own whether the time of the booking being planned counts as free */
+    private function free(string $kind, int $id, array $slots, bool $own = false): bool
     {
         foreach ($slots as $slot) {
-            if (isset($this->taken["$kind$id:$slot"])) {
+            if (isset($this->taken["$kind$id:$slot"]) && ! ($own && isset($this->own["$kind$id:$slot"]))) {
                 return false;
             }
         }

@@ -12,6 +12,8 @@ class Texts
         'reminder' => "প্রিয় {name},\nমনে করিয়ে দিচ্ছি, {salon}-এ আপনার বুকিং {time}।\nসার্ভিস: {services}{address}\nআসতে না পারলে দয়া করে জানাবেন। {phone}",
         'receipt' => "{salon}\nবিল নং {number}, {date}\n{services}\nমোট: {total}\nপরিশোধ: {paid}{due}\nধন্যবাদ, আবার আসবেন।",
         'due' => "প্রিয় {name},\n{salon}-এ বিল নং {number} ({date}) বাবদ {due_amount} বকেয়া আছে। সুবিধামতো পরিশোধ করলে উপকৃত হব। {phone}",
+        'quote' => "প্রিয় {name},\n{salon} থেকে আপনার ব্রাইডাল কোটেশন।\n{events}\nমোট: {total}\nবিস্তারিত ও শর্ত দেখে এখানে সম্মতি দিন: {link}\n{phone}",
+        'instalment' => "প্রিয় {name},\n{salon}-এ আপনার ব্রাইডাল বুকিংয়ের হিসাব।\nমোট: {total}\nদিয়েছেন: {paid}\nবাকি: {remaining}{next}\nবিস্তারিত: {link}\n{phone}",
     ];
 
     /** @param array<string, string> $values */

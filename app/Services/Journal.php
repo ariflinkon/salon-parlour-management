@@ -15,7 +15,7 @@ class Journal
     /** Where money can be. The name of a payment method is the name of its account. */
     public const MONEY = ['cash', 'bkash', 'nagad', 'rocket', 'card', 'bank'];
 
-    public const INCOME = ['service_income', 'product_income', 'discounts', 'refunds'];
+    public const INCOME = ['service_income', 'product_income', 'other_income', 'discounts', 'refunds'];
 
     /** @param array<string, int> $lines account => poisha */
     public static function post(int $branch, string $day, string $type, int $id, array $lines): void

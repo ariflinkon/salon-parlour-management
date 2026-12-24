@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Branch;
 use App\Models\Customer;
+use App\Models\HomeVisit;
 use App\Models\Member;
 use App\Models\Place;
 use App\Models\Service;
@@ -32,8 +33,11 @@ class Bookings
         'no_show' => ['confirmed'],
     ];
 
+    /** @param bool $file whether the bridal file itself is at work. Nobody else changes what was agreed in one. */
+    public function __construct(private readonly bool $file = false) {}
+
     /**
-     * @param  array{uuid?: string, branch: Branch, customer?: ?Customer, source: string, status: string, start: Carbon, want_gender?: ?string, note?: ?string, series?: ?string}  $head
+     * @param  array{uuid?: string, branch: Branch, customer?: ?Customer, source: string, status: string, start: Carbon, want_gender?: ?string, note?: ?string, series?: ?string, home?: ?array<string, mixed>}  $head
      * @param  list<array<string, mixed>>  $items  service_id, and as chosen: member_id, place_id, length, price, start
      */
     public function create(array $head, array $items): Booking
@@ -43,7 +47,7 @@ class Bookings
         }
 
         return $this->write(function () use ($head, $items): Booking {
-            $rows = $this->rows($head['branch'], $head['start'], $items, $head['want_gender'] ?? null, $head['status'] === 'requested', $head['source'] !== 'online');
+            $rows = $this->rows($head['branch'], $head['start'], $items, $head['want_gender'] ?? null, $head['status'] === 'requested', $head['source'] !== 'online', $head['home']['travel_min'] ?? null);
             $booking = Booking::create([
                 'branch_id' => $head['branch']->id, 'customer_id' => ($head['customer'] ?? null)?->id, 'source' => $head['source'], 'status' => $head['status'],
                 'want_gender' => $head['want_gender'] ?? null, 'note' => $head['note'] ?? null, 'series' => $head['series'] ?? null, 'created_by' => Tenant::member()?->id,
@@ -51,7 +55,8 @@ class Bookings
             foreach ($rows as $row) {
                 $booking->items()->create($row);
             }
-            $booking->load('items');
+            isset($head['home']) && $this->visit($booking, $head['home']);
+            $booking->load('items', 'visit');
             $booking->holds() && $this->hold($booking);
 
             return $booking;
@@ -100,19 +105,22 @@ class Bookings
             if (in_array($booking->status, ['done', 'cancelled', 'no_show'], true)) {
                 throw new Refused('CLOSED', 'শেষ বা বাতিল হওয়া বুকিং বদলানো যায় না।', 'A finished or cancelled booking cannot be changed.');
             }
+            ($items !== null || (isset($head['customer_id']) && $head['customer_id'] !== $booking->customer_id)) && $this->notFromFile($booking);
             if ($items !== null) {
-                $rows = $this->rows(Branch::findOrFail($booking->branch_id), $head['start'] ?? $booking->starts_at, $items, $head['want_gender'] ?? $booking->want_gender, $booking->status === 'requested', true);
+                $home = array_key_exists('home', $head) ? $head['home'] : $booking->visit?->only('travel_min');
+                $rows = $this->rows(Branch::findOrFail($booking->branch_id), $head['start'] ?? $booking->starts_at, $items, $head['want_gender'] ?? $booking->want_gender, $booking->status === 'requested', true, $home['travel_min'] ?? null);
                 $this->release($booking);
                 $booking->items()->delete();
                 foreach ($rows as $row) {
                     $booking->items()->create($row);
                 }
                 $booking->fill($this->span($rows));
+                array_key_exists('home', $head) && $this->visit($booking, $head['home']);
             }
             $booking->fill(array_intersect_key($head, array_flip(['customer_id', 'note', 'want_gender'])));
             $booking->version++;
             $booking->save();
-            $booking->load('items');
+            $booking->load('items', 'visit');
             $items !== null && $booking->holds() && $this->hold($booking);
 
             return $booking;
@@ -127,6 +135,7 @@ class Bookings
             if (! in_array($booking->status, ['requested', 'confirmed', 'serving'], true)) {
                 throw new Refused('CLOSED', 'শেষ বা বাতিল হওয়া বুকিং সরানো যায় না।', 'A finished or cancelled booking cannot be moved.');
             }
+            $start->isSameDay($booking->day) || $this->notFromFile($booking);
             $next = $member === null ? $item->member : Member::findOrFail($member);
             $this->mayServe($item->service, $next);
             // The price of the list follows the level of the person. A price somebody typed stays.
@@ -145,7 +154,12 @@ class Bookings
                 throw new Refused('ONE_DAY', 'একটি বুকিংয়ের সব সার্ভিস একই দিনে হতে হবে।', 'All services of a booking must be on the same day.');
             }
             $booking->fill($this->span($booking->items->map(fn (BookingItem $i) => $i->getAttributes())->all()) + ['version' => $booking->version + 1])->save();
-            $booking->holds() && $this->hold($booking, $item->id);
+            if ($booking->visit) {
+                $this->release($booking);                           // the way there and back depends on all services together
+                $booking->holds() && $this->hold($booking);
+            } elseif ($booking->holds()) {
+                $this->hold($booking, $item->id);
+            }
 
             return $booking;
         });
@@ -167,6 +181,7 @@ class Bookings
             if ($booking->status === 'done' && $booking->bills()->where('status', 'issued')->exists()) {
                 throw new Refused('BILLED', 'এই বুকিংয়ের বিল হয়ে গেছে।', 'This booking already has a bill.');
             }
+            in_array($status, ['cancelled', 'no_show'], true) && $this->notFromFile($booking);
             $held = $booking->holds();
             // Somebody chosen by nobody is found now, when an online request is accepted.
             if ($booking->status === 'requested' && $status === 'confirmed' && $booking->items->contains(fn (BookingItem $i) => $i->member_id === null)) {
@@ -181,7 +196,7 @@ class Bookings
                 $this->release($booking);
             } elseif ($status === 'done') {
                 // Finished early: what is left of the time is free for somebody else.
-                DB::table('busy_slots')->whereIn('booking_item_id', $booking->items->modelKeys())->where('slot', '>', intdiv(now()->timestamp, Planner::PIECE))->delete();
+                DB::table('busy_slots')->whereIn('booking_item_id', $booking->items->modelKeys())->where('slot', '>', intdiv(now()->timestamp + 60 * ($booking->visit->travel_min ?? 0), Planner::PIECE))->delete();
             }
             in_array($status, ['cancelled', 'no_show'], true) && Audits::note("booking.$status", $booking->code, ['from' => $before, 'reason' => $reason]);
 
@@ -228,7 +243,7 @@ class Bookings
      *
      * @return list<array<string, mixed>>
      */
-    private function rows(Branch $branch, Carbon $start, array $items, ?string $gender, bool $request, bool $trusted): array
+    private function rows(Branch $branch, Carbon $start, array $items, ?string $gender, bool $request, bool $trusted, ?int $travel = null): array
     {
         if ($items === []) {
             throw new Refused('NO_SERVICE', 'অন্তত একটি সার্ভিস বাছুন।', 'Choose at least one service.');
@@ -241,12 +256,12 @@ class Bookings
         foreach ($items as $item) {
             $service = $services[$item['service_id']] ?? throw new Refused('GONE', 'সার্ভিসটি আর নেই।', 'That service is no longer there.');
             $member = isset($item['member_id']) ? ($members[$item['member_id']] ?? throw new Refused('GONE', 'স্টাফ পাওয়া যায়নি।', 'That person was not found.')) : null;
-            $place = isset($item['place_id']) ? ($places[$item['place_id']] ?? throw new Refused('GONE', 'চেয়ার বা রুম পাওয়া যায়নি।', 'That chair or room was not found.')) : null;
+            $place = $travel === null && isset($item['place_id']) ? ($places[$item['place_id']] ?? throw new Refused('GONE', 'চেয়ার বা রুম পাওয়া যায়নি।', 'That chair or room was not found.')) : null;
             $this->mayServe($service, $member);
             $begin = $item['start'] ?? $at;
-            if ($planner !== null && ($member === null || ($place === null && $service->place !== 'none' && ! ($item['no_place'] ?? false)))) {
+            if ($planner !== null && ($member === null || ($place === null && $travel === null && $service->place !== 'none'))) {
                 // Outside the working hours too: whoever stands at the counter decides that.
-                $plan = $planner->plan($begin, [['service' => $service, 'member' => $member?->id, 'gender' => $member ? null : $gender, 'place' => $place?->id]], ! $trusted);
+                $plan = $planner->plan($begin, [['service' => $service, 'member' => $member?->id, 'gender' => $member ? null : $gender, 'place' => $place?->id, 'travel' => $travel, 'work' => $trusted ? (int) ($item['work_min'] ?? $service->work_min) : $service->work_min]], ! $trusted);
                 if ($plan === null) {
                     throw Refused::busy(['service' => $service->name]);
                 }
@@ -277,7 +292,7 @@ class Bookings
     private function fillIn(Booking $booking): void
     {
         $planner = new Planner(Branch::findOrFail($booking->branch_id), $booking->starts_at);
-        $plan = $planner->plan($booking->starts_at, $booking->items->map(fn (BookingItem $i): array => ['service' => $i->service, 'member' => $i->member_id, 'gender' => $i->member_id ? null : $booking->want_gender, 'place' => $i->place_id])->all(), false)
+        $plan = $planner->plan($booking->starts_at, $booking->items->map(fn (BookingItem $i): array => ['service' => $i->service, 'member' => $i->member_id, 'gender' => $i->member_id ? null : $booking->want_gender, 'place' => $i->place_id, 'work' => $i->work_min])->all(), false)
             ?? throw Refused::busy();
         foreach ($booking->items as $n => $item) {
             $member = $plan[$n]['member'];
@@ -309,10 +324,40 @@ class Bookings
                 }
             }
         }
+        // Whoever goes to a home is also away on the way there and back.
+        foreach ($booking->visit?->travel_min ? $booking->items->whereNotNull('member_id')->groupBy('member_id') : [] as $member => $own) {
+            [$first, $last, $busy] = [$own->sortBy('starts_at')->first(), $own->sortBy(fn (BookingItem $i) => $i->endsAt())->last(), collect($rows)->where('kind', 'm')->where('target_id', $member)->pluck('slot')->flip()];
+            $way = $booking->visit->travel_min;
+            foreach ([[$first, $first->starts_at->copy()->subMinutes($way)], [$last, $last->endsAt()]] as [$item, $from]) {
+                foreach (Planner::pieces($from, $way) as $slot) {
+                    $busy->has($slot) || $rows[] = ['kind' => 'm', 'target_id' => $member, 'slot' => $slot, 'salon_id' => Tenant::id(), 'booking_item_id' => $item->id];
+                }
+            }
+        }
         // Always in the same order, so two devices do not lock each other out.
         usort($rows, fn (array $a, array $b): int => [$a['kind'], $a['target_id'], $a['slot']] <=> [$b['kind'], $b['target_id'], $b['slot']]);
         foreach (array_chunk($rows, 200) as $some) {
             DB::table('busy_slots')->insert($some);
+        }
+    }
+
+    /** Where it is, when it is not in the salon. The things to take along keep their ticks. @param array<string, mixed>|null $home */
+    private function visit(Booking $booking, ?array $home): void
+    {
+        if ($home === null) {
+            $booking->visit()->delete();
+
+            return;
+        }
+        $visit = HomeVisit::firstOrNew(['booking_id' => $booking->id]);
+        $visit->kit ??= array_map(fn (string $text): array => ['text' => $text, 'done' => false], Tenant::salon()->setting('home_kit'));
+        $visit->fill($home)->save();
+    }
+
+    private function notFromFile(Booking $booking): void
+    {
+        if (! $this->file && $booking->event()->exists()) {
+            throw new Refused('BRIDAL_FILE', 'এটি একটি ব্রাইডাল ফাইলের বুকিং। তারিখ, সার্ভিস বদলানো বা বাতিল ব্রাইডাল ফাইল থেকে করুন।', 'This booking belongs to a bridal file. Change the date or services, or cancel, in that file.');
         }
     }
 
@@ -328,7 +373,7 @@ class Bookings
             throw new Refused('CHANGED', 'অন্য ডিভাইস থেকে বুকিংটি এইমাত্র বদলানো হয়েছে। নতুন অবস্থা দেখে আবার চেষ্টা করুন।', 'Another device just changed this booking. Look at it again and retry.', 409);
         }
 
-        return $fresh->load('items.service');
+        return $fresh->load('items.service', 'visit');
     }
 
     private function write(callable $work): mixed
@@ -343,6 +388,6 @@ class Bookings
     /** What two devices see at the same time. @return Collection<int, Booking> */
     public static function ofDay(Branch $branch, Carbon $day): Collection
     {
-        return Booking::with(['items', 'customer', 'deposits' => fn ($q) => $q->where('status', 'waiting')])->where('branch_id', $branch->id)->whereDate('day', $day)->orderBy('starts_at')->get();
+        return Booking::with(['items', 'customer', 'deposits' => fn ($q) => $q->where('status', 'waiting'), 'visit.area', 'visit.checks', 'event'])->where('branch_id', $branch->id)->whereDate('day', $day)->orderBy('starts_at')->get();
     }
 }

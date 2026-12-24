@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Exceptions\Refused;
 use App\Http\Controllers\Controller;
+use App\Models\Area;
+use App\Models\BridalFile;
+use App\Models\BridalPackage;
 use App\Models\Device;
 use App\Models\Member;
 use App\Models\Place;
@@ -89,6 +92,8 @@ class SessionController extends Controller
                 'slug' => $salon->slug, 'share' => isset($allowed['share']), 'texts' => Texts::ALL,
                 'categories' => ServiceCategory::orderBy('sort')->orderBy('id')->get(['id', 'name', 'name_en', 'sort']),
                 'services' => Service::with('prices')->orderBy('sort')->orderBy('id')->get()->map(Show::service(...))->all(),
+                'bridal' => $salon->has('bridal'), 'bridal_files' => BridalFile::exists(), 'areas' => Area::orderBy('name')->get(['id', 'name', 'charge', 'travel_min', 'is_active']),
+                'packages' => BridalPackage::orderBy('id')->get(['id', 'name', 'items', 'note', 'is_active']),
                 'places' => Place::orderBy('sort')->orderBy('id')->get(['id', 'name', 'kind', 'is_active', 'sort']),
                 'products' => Product::withSum('moves as stock', 'qty')->orderBy('name')->get()->map(fn (Product $p): array => ['id' => $p->id, 'name' => $p->name, 'barcode' => $p->barcode, 'price' => $p->price, 'is_active' => $p->is_active, 'stock' => (int) $p->stock]),
             ];

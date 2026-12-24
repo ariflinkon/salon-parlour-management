@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Exceptions\Refused;
 use App\Http\Controllers\Controller;
+use App\Models\Area;
+use App\Models\BridalPackage;
 use App\Models\Login;
 use App\Models\Member;
 use App\Models\Place;
@@ -11,6 +13,8 @@ use App\Models\Product;
 use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\StockMove;
+use App\Services\Bridal;
+use App\Services\Setup;
 use App\Support\Audits;
 use App\Support\Phone;
 use App\Support\Show;
@@ -131,6 +135,34 @@ class CatalogController extends Controller
         });
 
         return response()->json(['id' => $product->id]);
+    }
+
+    // ------------------------------------------------------------------ home service and bridal packages
+
+    public function saveArea(Request $request, ?Area $area = null): JsonResponse
+    {
+        $data = $request->validate(['name' => 'required|string|max:80', 'charge' => 'required|integer|between:0,100000000', 'travel_min' => 'required|integer|between:0,480', 'is_active' => 'required|boolean']);
+        $area?->exists ? $area->update($data) : $area = Area::create($data);
+
+        return response()->json(['id' => $area->id]);
+    }
+
+    public function savePackage(Request $request, ?BridalPackage $package = null): JsonResponse
+    {
+        $data = $request->validate(['name' => 'required|string|max:120', 'note' => 'nullable|string|max:500', 'is_active' => 'required|boolean', 'items' => 'required|array|min:1|max:40', 'items.*.event' => 'required|in:'.implode(',', array_keys(Bridal::KINDS)),
+            'items.*.service_id' => ['required', 'integer', self::own('services')], 'items.*.for_whom' => 'nullable|string|max:80', 'items.*.price' => 'required|integer|between:0,100000000']);
+        $data['items'] = array_map(fn (array $i): array => ['event' => $i['event'], 'service_id' => (int) $i['service_id'], 'for_whom' => $i['for_whom'] ?? null, 'price' => (int) $i['price']], array_values($data['items']));
+        $package?->exists ? $package->update($data) : $package = BridalPackage::create($data);
+
+        return response()->json(['id' => $package->id]);
+    }
+
+    /** The ready list of bridal services, for a salon that started without it. */
+    public function bridalServices(Setup $setup): JsonResponse
+    {
+        $setup->services('artist');
+
+        return response()->json(['ok' => true]);
     }
 
     /** Pieces that came in, or a correction after counting. */

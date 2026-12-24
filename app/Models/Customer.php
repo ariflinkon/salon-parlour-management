@@ -24,9 +24,9 @@ class Customer extends Model
         return $this->hasMany(Bill::class);
     }
 
-    /** Paid before the service and not used yet. */
-    public function advance(): int
+    /** Paid before the service and not used yet. What was paid for a bridal file is kept for that file. */
+    public function advance(?int $file = null): int
     {
-        return (int) AdvanceMove::where('customer_id', $this->id)->sum('amount');
+        return (int) AdvanceMove::where('customer_id', $this->id)->where('bridal_file_id', $file)->sum('amount');
     }
 }

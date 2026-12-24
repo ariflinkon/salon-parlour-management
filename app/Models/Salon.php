@@ -35,6 +35,14 @@ class Salon extends Model
         return is_array($all) ? ($all[$key] ?? (array_key_exists($key, $all) ? null : 0)) : null;
     }
 
+    /** Whether the package has this part of the product. */
+    public function has(string $key): bool
+    {
+        $value = $this->allows($key);
+
+        return $value === null || (bool) $value;
+    }
+
     public function logoUrl(): ?string
     {
         return $this->logo ? url('media/'.$this->uuid.'/'.basename($this->logo)) : null;

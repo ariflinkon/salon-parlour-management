@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Exceptions\Refused;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
+use App\Models\BridalFile;
 use App\Models\Customer;
 use App\Services\Billing;
 use App\Support\Phone;
@@ -28,11 +29,11 @@ class CustomerController extends Controller
     public function show(Customer $customer): JsonResponse
     {
         $bills = $customer->bills()->with('payments', 'refunds')->where('status', 'issued')->orderByDesc('id')->get();
-        $bookings = $customer->bookings()->with('items', 'customer')->orderByDesc('starts_at')->limit(50)->get();
+        $bookings = $customer->bookings()->with('items', 'customer', 'visit.area', 'visit.checks', 'event')->orderByDesc('starts_at')->limit(50)->get();
 
         return response()->json(['customer' => Show::customer($customer) + [
             'advance' => $customer->advance(), 'due' => $bills->sum(fn ($bill) => $bill->due()), 'spent' => $bills->sum(fn ($bill) => $bill->total - $bill->refunded()),
-            'no_shows' => $customer->bookings()->where('status', 'no_show')->count(), 'visits' => $customer->bookings()->where('status', 'done')->count(),
+            'no_shows' => $customer->bookings()->where('status', 'no_show')->count(), 'files' => BridalFile::where('customer_id', $customer->id)->orderByDesc('id')->get(['id', 'number', 'status']), 'visits' => $customer->bookings()->where('status', 'done')->count(),
             'bookings' => $bookings->map(fn (Booking $b): array => Show::booking($b))->all(), 'bills' => $bills->take(50)->map(fn ($bill): array => Show::bill($bill, false))->values()->all(),
         ]]);
     }

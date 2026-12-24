@@ -42,7 +42,7 @@ class BillController extends Controller
     {
         $data = $request->validate([
             'uuid' => 'required|uuid', 'customer_id' => ['nullable', 'integer', self::own('customers')], 'name' => 'nullable|string|max:120', 'phone' => 'nullable|string|max:20', 'booking_id' => ['nullable', 'integer', self::own('bookings')],
-            'items' => 'required|array|min:1|max:60', 'items.*.service_id' => ['nullable', 'required_without:items.*.product_id', 'integer', self::own('services')], 'items.*.product_id' => ['nullable', 'integer', self::own('products')],
+            'travel' => 'nullable|integer|min:0|max:100000000', 'items' => 'required|array|min:1|max:60', 'items.*.service_id' => ['nullable', 'required_without:items.*.product_id', 'integer', self::own('services')], 'items.*.product_id' => ['nullable', 'integer', self::own('products')],
             'items.*.qty' => 'nullable|integer|between:1,1000', 'items.*.unit_price' => 'nullable|integer|between:0,100000000', 'items.*.length' => 'nullable|in:short,medium,long,extra',
             'items.*.staff' => 'nullable|array|max:8', 'items.*.staff.*.member_id' => ['required', 'integer', self::own('members')], 'items.*.staff.*.share' => 'nullable|integer|between:1,10000',
             'discount' => 'nullable|integer|min:0|max:100000000', 'discount_reason' => 'nullable|string|max:190', 'tips' => 'nullable|array|max:20', 'tips.*.member_id' => ['required', 'integer', self::own('members')], 'tips.*.amount' => 'required|integer|min:0|max:100000000',
@@ -86,6 +86,6 @@ class BillController extends Controller
 
     private function one(Bill $bill, int $status = 200): JsonResponse
     {
-        return response()->json(['bill' => Show::bill($bill->load('customer', 'items.shares.member', 'tipLines.member', 'payments', 'refunds', 'maker')) + ['advance' => $bill->customer?->advance() ?? 0]], $status);
+        return response()->json(['bill' => Show::bill($bill->load('customer', 'items.shares.member', 'tipLines.member', 'payments', 'refunds', 'maker')) + ['advance' => $bill->customer?->advance($bill->bridal_file_id) ?? 0]], $status);
     }
 }

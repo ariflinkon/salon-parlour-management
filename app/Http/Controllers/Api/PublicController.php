@@ -6,6 +6,8 @@ use App\Exceptions\Refused;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Branch;
+use App\Models\BridalEvent;
+use App\Models\BridalFile;
 use App\Models\Customer;
 use App\Models\Deposit;
 use App\Models\Member;
@@ -14,6 +16,7 @@ use App\Models\Service;
 use App\Models\ServiceCategory;
 use App\Models\Token;
 use App\Services\Bookings;
+use App\Services\Bridal;
 use App\Services\Planner;
 use App\Services\Queue;
 use App\Support\Phone;
@@ -125,6 +128,43 @@ class PublicController extends Controller
         Deposit::create(['booking_id' => $booking->id, 'method' => $data['method'], 'trx' => $trx, 'amount' => $data['amount']]);
 
         return response()->json(['ok' => true], 201);
+    }
+
+    /** The quotation of a bridal file, for whoever has its link. */
+    public function quote(string $code): JsonResponse
+    {
+        $file = $this->file($code);
+        $salon = Tenant::salon();
+        $money = Bridal::money($file);
+        $sums = Bridal::amounts($file);
+
+        return response()->json(['brand' => Platform::brand(), 'salon' => ['name' => $salon->name, 'phone' => $salon->phone, 'address' => $salon->address, 'logo' => $salon->logoUrl()], 'wallets' => $this->wallets($salon),
+            'number' => $file->number, 'customer' => $file->customer->name, 'status' => $file->status, 'valid_until' => $file->valid_until?->format('Y-m-d'), 'accepted' => array_diff_key(Bridal::accepted($file) ?? [], ['how' => 1]) ?: null,
+            'events' => $file->events->map(fn (BridalEvent $e): array => ['kind' => $e->kind, 'starts_at' => ($e->booking ?? $e)->starts_at->format('Y-m-d\TH:i'), 'ready_at' => $e->ready_at?->format('Y-m-d\TH:i'), 'at_home' => $e->at_home, 'charge' => $e->charge, 'total' => $sums[$e->id]['total'],
+                'items' => $e->items->map(fn ($i): array => ['name' => $i->name, 'for_whom' => $i->for_whom, 'price' => $i->price])->all()])->all(),
+            'discount' => $file->discount, 'total' => $money['total'], 'paid' => $money['paid'], 'remaining' => $money['remaining'], 'dues' => $file->dues->map(fn ($d): array => ['day' => $d->day->format('Y-m-d'), 'amount' => $d->amount])->all(), 'terms' => $file->terms]);
+    }
+
+    /** The customer says yes. What they said yes to is kept word for word, with the time. */
+    public function accept(Request $request, string $code, Bridal $bridal): JsonResponse
+    {
+        $data = $request->validate(['name' => 'required|string|min:2|max:120', 'agree' => 'accepted', 'total' => 'required|integer']);
+        $file = $this->file($code);
+        if (Bridal::money($file)['total'] !== $data['total']) {
+            throw new Refused('CHANGED', 'কোটেশনটি এইমাত্র বদলেছে। পাতাটি আবার খুলে দেখে নিন।', 'The quotation has just changed. Open the page again and look at it.', 409);
+        }
+        $bridal->accept($file, $data['name'], 'online');
+
+        return response()->json(['ok' => true], 201);
+    }
+
+    private function file(string $code): BridalFile
+    {
+        // The code is what leads to the salon here, so it is looked up in all of them.
+        $file = BridalFile::withoutGlobalScopes()->where('code', $code)->firstOrFail();
+        Tenant::use(Salon::findOrFail($file->salon_id));
+
+        return Bridal::load($file);
     }
 
     /** Numbers only: who waits, who is served, and nothing about them. */

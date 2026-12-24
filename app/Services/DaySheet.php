@@ -27,14 +27,14 @@ class DaySheet
             'methods' => $money->groupBy('method')->map(fn ($rows, $method): array => ['method' => $method, 'in' => (int) $rows->where('total', '>', 0)->sum('total'), 'out' => (int) $rows->where('total', '<', 0)->sum('total'), 'net' => (int) $rows->sum('total')])->sortByDesc('net')->values(),
             'received' => (int) $money->sum('total'), 'advances' => (int) $money->where('kind', 'advance')->sum('total'), 'dues' => (int) $money->where('kind', 'due')->sum('total'), 'tips' => (int) $money->where('kind', 'tip')->sum('total'),
             'returned' => -(int) $money->whereIn('kind', ['refund', 'void'])->sum('total'),
-            'income' => ['service' => -($ledger['service_income'] ?? 0), 'product' => -($ledger['product_income'] ?? 0), 'discount' => $ledger['discounts'] ?? 0, 'refund' => $ledger['refunds'] ?? 0],
+            'income' => ['service' => -($ledger['service_income'] ?? 0), 'product' => -($ledger['product_income'] ?? 0), 'other' => -($ledger['other_income'] ?? 0), 'discount' => $ledger['discounts'] ?? 0, 'refund' => $ledger['refunds'] ?? 0],
             // What customers owe more, and what the salon owes them more, than before this day.
             'new_due' => $ledger['receivable'] ?? 0, 'advance_change' => -($ledger['advances'] ?? 0),
             'bills' => $bills->where('status', 'issued')->count(), 'voids' => $bills->where('status', 'void')->count(),
             'bookings' => Booking::where('branch_id', $branch)->whereDate('day', $day)->groupBy('status')->selectRaw('status, count(*) as n')->pluck('n', 'status'),
             'tokens' => Token::where('branch_id', $branch)->whereDate('day', $day)->count(),
         ];
-        $sheet['income']['net'] = $sheet['income']['service'] + $sheet['income']['product'] - $sheet['income']['discount'] - $sheet['income']['refund'];
+        $sheet['income']['net'] = $sheet['income']['service'] + $sheet['income']['product'] + $sheet['income']['other'] - $sheet['income']['discount'] - $sheet['income']['refund'];
         if ($people) {
             $issued = $bills->where('status', 'issued')->modelKeys();
             $back = Refund::whereIn('bill_id', $issued)->groupBy('bill_item_id')->selectRaw('bill_item_id, sum(amount) as total')->pluck('total', 'bill_item_id');
