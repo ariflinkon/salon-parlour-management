@@ -15,6 +15,11 @@ class Texts
         'rate' => "প্রিয় {name},\n{salon}-এ আসার জন্য ধন্যবাদ। কাজ কেমন লাগল, এক মিনিটে জানান: {link}",
         'quote' => "প্রিয় {name},\n{salon} থেকে আপনার ব্রাইডাল কোটেশন।\n{events}\nমোট: {total}\nবিস্তারিত ও শর্ত দেখে এখানে সম্মতি দিন: {link}\n{phone}",
         'instalment' => "প্রিয় {name},\n{salon}-এ আপনার ব্রাইডাল বুকিংয়ের হিসাব।\nমোট: {total}\nদিয়েছেন: {paid}\nবাকি: {remaining}{next}\nবিস্তারিত: {link}\n{phone}",
+        'gift' => "{to}{salon}-এর একটি গিফট কার্ড আপনার জন্য।\nমূল্য: {value}\nকোড: {code}{until}{message}\nবিল দেওয়ার সময় কোডটি দেখালেই হবে। {phone}",
+        'pass' => "প্রিয় {name},\n{salon}-এ আপনার {pass}: বাকি আছে {left}{until}।\nসময় ঠিক করতে ফোন করুন। {phone}",
+        'away' => "প্রিয় {name},\nঅনেকদিন {salon}-এ আসা হয়নি। আপনার সুবিধামতো একদিন আসুন।{offer}\nবুকিং: {link}\n{phone}",
+        'again' => "প্রিয় {name},\n{day} আপনি {salon}-এ {service} করিয়েছিলেন। আবার করার সময় হয়ে এসেছে।{offer}\nবুকিং: {link}\n{phone}",
+        'birthday' => "প্রিয় {name},\n{salon}-এর পক্ষ থেকে জন্মদিনের শুভেচ্ছা।{offer}\nবুকিং: {link}\n{phone}",
         'rental' => "প্রিয় {name},\n{salon} থেকে ভাড়া নেওয়া {items} ফেরত দেওয়ার দিন {day}।{held}\nফেরত দেওয়ার সময় জামানত বুঝে নেবেন। {phone}",
     ];
 

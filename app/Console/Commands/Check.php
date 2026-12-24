@@ -31,7 +31,7 @@ class Check extends Command
             ['The demo is closed', ! config('salon.demo'), 'SALON_DEMO=true opens demo salons to everybody. Right only on a demo server'],
             ['storage/ can be written', is_writable(storage_path('app')) && is_writable(storage_path('logs')), 'Give the web server the right to write in storage/'],
             ['The app is built', File::exists(public_path('build/manifest.json')), 'Run: npm ci && npm run build in ui/'],
-            ['The database locks the ledgers', $locks >= 30, "$locks of 30 triggers are there. The host may refuse triggers; the app itself still refuses every change"],
+            ['The database locks the ledgers', $locks >= 36, "$locks of 36 triggers are there. The host may refuse triggers; the app itself still refuses every change"],
             ['Every journal adds up to zero', $askew === 0, "$askew journals do not. Do not repair by hand; ask the developer"],
             ['No time is held by a closed booking', $loose === 0, "$loose bookings still hold time"],
         ] as [$what, $good, $help]) {

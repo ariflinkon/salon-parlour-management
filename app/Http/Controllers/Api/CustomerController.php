@@ -4,9 +4,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Exceptions\Refused;
 use App\Http\Controllers\Controller;
+use App\Models\BillItemMember;
 use App\Models\Booking;
 use App\Models\BridalFile;
 use App\Models\Customer;
+use App\Models\Formula;
+use App\Models\Member;
+use App\Models\PatchTest;
+use App\Models\Photo;
 use App\Services\Billing;
 use App\Support\Phone;
 use App\Support\Show;
@@ -34,8 +39,22 @@ class CustomerController extends Controller
         return response()->json(['customer' => Show::customer($customer) + [
             'advance' => $customer->advance(), 'due' => $bills->sum(fn ($bill) => $bill->due()), 'spent' => $bills->sum(fn ($bill) => $bill->total - $bill->refunded()),
             'no_shows' => $customer->bookings()->where('status', 'no_show')->count(), 'files' => BridalFile::where('customer_id', $customer->id)->orderByDesc('id')->get(['id', 'number', 'status']), 'visits' => $customer->bookings()->where('status', 'done')->count(),
+            'points' => $customer->points(), 'referred_by' => $customer->referred_by ? Customer::find($customer->referred_by, ['id', 'name']) : null, 'care' => $customer->care,
+            'passes' => $customer->passes()->with('items.service', 'moves')->orderByDesc('id')->limit(30)->get()->map(ClubController::pass(...))->all(),
+            'formulas' => Formula::with('maker')->where('customer_id', $customer->id)->orderByDesc('day')->orderByDesc('id')->limit(50)->get()->map(fn (Formula $f): array => ['id' => $f->id, 'service_id' => $f->service_id, 'day' => $f->day->format('Y-m-d'), 'text' => $f->text, 'by' => $f->maker->name])->all(),
+            'tests' => PatchTest::with('maker')->where('customer_id', $customer->id)->orderByDesc('day')->orderByDesc('id')->limit(30)->get()->map(fn (PatchTest $t): array => ['id' => $t->id, 'what' => $t->what, 'day' => $t->day->format('Y-m-d'), 'result' => $t->result, 'note' => $t->note, 'by' => $t->maker->name])->all(),
+            'photos' => Photo::where('customer_id', $customer->id)->whereIn('kind', ['before', 'after'])->orderByDesc('day')->orderByDesc('id')->get()->map(CareController::one(...))->all(), 'favourite' => $this->favourite($customer),
             'bookings' => $bookings->map(fn (Booking $b): array => Show::booking($b))->all(), 'bills' => $bills->take(50)->map(fn ($bill): array => Show::bill($bill, false))->values()->all(),
         ]]);
+    }
+
+    /** Who did most of the work for this customer. @return array{id: int, name: string, times: int}|null */
+    private function favourite(Customer $customer): ?array
+    {
+        $top = BillItemMember::join('bill_items', 'bill_items.id', '=', 'bill_item_member.bill_item_id')->join('bills', 'bills.id', '=', 'bill_items.bill_id')->where('bills.customer_id', $customer->id)->where('bills.status', 'issued')->where('bill_items.kind', 'service')
+            ->groupBy('bill_item_member.member_id')->selectRaw('bill_item_member.member_id, count(*) as times')->orderByDesc('times')->toBase()->first();
+
+        return $top ? ['id' => $top->member_id, 'name' => (string) Member::whereKey($top->member_id)->value('name'), 'times' => (int) $top->times] : null;
     }
 
     public function store(Request $request): JsonResponse
@@ -61,7 +80,11 @@ class CustomerController extends Controller
     /** @return array<string, mixed> */
     private function data(Request $request, ?Customer $customer): array
     {
-        $data = $request->validate(['name' => 'required|string|max:120', 'phone' => 'nullable|string|max:20', 'gender' => 'nullable|in:female,male', 'note' => 'nullable|string|max:500', 'is_blocked' => 'nullable|boolean']);
+        $data = $request->validate(['name' => 'required|string|max:120', 'phone' => 'nullable|string|max:20', 'gender' => 'nullable|in:female,male', 'note' => 'nullable|string|max:500', 'is_blocked' => 'nullable|boolean',
+            'birthday' => ['nullable', 'regex:/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/'], 'wants_offers' => 'nullable|boolean', 'referred_by' => ['nullable', 'integer', self::own('customers')]]);
+        if (isset($data['referred_by']) && ($data['referred_by'] === $customer?->id || ($customer && $customer->referred_by !== $data['referred_by'] && $customer->bills()->where('status', 'issued')->exists()))) {
+            throw new Refused('REFERRED', 'কে পাঠিয়েছেন তা প্রথম বিলের আগে লিখতে হয়।', 'Who sent them must be entered before the first bill.');
+        }
         $phone = Phone::clean($data['phone'] ?? null);
         if (filled($data['phone'] ?? null) && $phone === null) {
             throw new Refused('PHONE', 'মোবাইল নম্বরটি ঠিক নেই। ১১ সংখ্যার নম্বর দিন।', 'The mobile number is not right. Enter 11 digits.');
@@ -70,6 +93,6 @@ class CustomerController extends Controller
             throw new Refused('PHONE_TAKEN', 'এই নম্বরে আরেকজন কাস্টমার আছেন।', 'Another customer has this number.', 409);
         }
 
-        return ['phone' => $phone, 'is_blocked' => (bool) ($data['is_blocked'] ?? false)] + $data;
+        return ['phone' => $phone, 'is_blocked' => (bool) ($data['is_blocked'] ?? false), 'wants_offers' => (bool) ($data['wants_offers'] ?? $customer?->wants_offers ?? true)] + $data;
     }
 }

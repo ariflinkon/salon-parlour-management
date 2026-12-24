@@ -7,6 +7,7 @@ use App\Models\AdvanceMove;
 use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\Booking;
+use App\Models\BookingItem;
 use App\Models\Branch;
 use App\Models\BridalFile;
 use App\Models\Customer;
@@ -14,6 +15,7 @@ use App\Models\Deposit;
 use App\Models\LedgerLine;
 use App\Models\Member;
 use App\Models\Payment;
+use App\Models\PointMove;
 use App\Models\Product;
 use App\Models\Refund;
 use App\Models\Service;
@@ -30,7 +32,7 @@ use Illuminate\Support\Str;
 class Billing
 {
     /**
-     * @param  array<string, mixed>  $in  uuid, customer_id, booking_id, items, discount, discount_reason, tips, payments, issued_at, offline, travel; and only from inside: extra, a list of lines that are neither service nor product
+     * @param  array<string, mixed>  $in  uuid, customer_id, booking_id, items, discount, discount_reason, tips, payments, issued_at, offline, travel, sell, offer_id, points; and only from inside: extra, a list of lines that are neither service nor product
      */
     public function issue(Branch $branch, array $in): Bill
     {
@@ -50,26 +52,46 @@ class Billing
             $customer = $event ? Customer::whereKey($in['customer_id'])->lockForUpdate()->firstOrFail() : $customer;
             $visit = $event ? null : $booking?->visit;
             $extra = $in['extra'] ?? ($visit?->charge ? [['kind' => 'travel', 'name' => 'যাতায়াত', 'price' => (int) ($in['travel'] ?? $visit->charge), 'list' => $visit->charge]] : []);
+            $club = app(Club::class);
+            $extra = [...$extra, ...$club->lines($in['sell'] ?? [], $customer)];
+            $at = isset($in['issued_at']) ? Carbon::parse($in['issued_at'])->setTimezone(config('app.timezone')) : now();
+            // The clock of a phone may be wrong. A bill made offline is at most a week old and never from the future.
+            $at = $at->isFuture() || $at->lt(now()->subWeek()) ? now() : $at;
+            $day = $at->format('Y-m-d');
             $agreed = $in['agreed'] ?? 0;                           // so many of the first lines have a price that is settled
-            [$lines, $list, $given] = $this->lines($in['items'], $extra, $agreed);
+            [$lines, $list, $given] = $this->lines($in['items'], $extra, $agreed, $customer, $at);
             $subtotal = array_sum(array_column($lines, 'gross'));
             $discount = (int) ($in['discount'] ?? 0);
             // The way to a customer and a fee are never discounted; in a bridal file only what was agreed is.
-            $weights = array_map(fn (array $line, int $n): int => in_array($line['kind'], ['service', 'product'], true) && ($agreed === 0 || $n < $agreed) ? $line['gross'] : 0, $lines, array_keys($lines));
+            $weights = array_map(fn (array $line, int $n): int => in_array($line['kind'], ['service', 'product'], true) && ! ($line['pass_item_id'] ?? null) && ($agreed === 0 || $n < $agreed) ? $line['gross'] : 0, $lines, array_keys($lines));
+            // First what a rule takes off, a membership, an offer or points; nobody needs a permission for that.
+            $rules = $event ? [] : $club->discounts($lines, $customer, $in['offer_id'] ?? null, (int) ($in['points'] ?? 0), $at);
+            foreach ($rules as $rule) {
+                foreach ($rule['parts'] as $n => $part) {
+                    $lines[$n]['discount'] += $part;
+                    $weights[$n] -= $part;
+                }
+            }
             if ($discount > array_sum($weights)) {
                 throw new Refused('DISCOUNT', 'ছাড় বিলের চেয়ে বেশি।', 'The discount is more than the bill.');
             }
             // Selling below the list counts as a discount too, or the limit would mean nothing.
             $this->checkLimit($maker, $list, $given + ($agreed ? 0 : $discount));
             foreach (Split::by($discount, $weights) as $n => $part) {
-                $lines[$n]['discount'] = $part;
+                $lines[$n]['discount'] += $part;
             }
-            $total = $subtotal - $discount;
+            $byHand = $discount;
+            $discount += array_sum(array_column($rules, 'amount'));
+            // Of a price that was settled before, the VAT is a part. Otherwise the salon chooses whether it comes on top.
+            [$lines, $vat, $added] = $this->vat($lines, $event !== null || isset($in['extra']));
+            $total = $subtotal - $discount + $added;
             $tips = array_values(array_filter($in['tips'] ?? [], fn (array $tip): bool => $tip['amount'] > 0));
             $tip = array_sum(array_column($tips, 'amount'));
             $payments = array_values(array_filter($in['payments'] ?? [], fn (array $p): bool => $p['amount'] > 0));
+            $covered = array_sum(array_map(fn (array $l): int => ($l['pass_item_id'] ?? null) ? $l['gross'] : 0, $lines));
+            $covered > 0 && $payments[] = ['method' => 'pass', 'amount' => $covered];
             $paid = array_sum(array_column($payments, 'amount'));
-            $money = array_sum(array_column(array_filter($payments, fn (array $p): bool => $p['method'] !== 'advance'), 'amount'));
+            $money = array_sum(array_column(array_filter($payments, fn (array $p): bool => ! isset(Journal::STORED[$p['method']])), 'amount'));
             if ($paid > $total + $tip) {
                 throw new Refused('TOO_MUCH', 'পেমেন্ট বিলের চেয়ে বেশি হয়েছে।', 'The payments are more than the bill.');
             }
@@ -80,23 +102,31 @@ class Billing
                 throw new Refused('WHO_OWES', 'বকেয়া রাখতে হলে কাস্টমারের নাম লাগবে।', 'A bill with money due needs a customer.');
             }
 
-            $at = isset($in['issued_at']) ? Carbon::parse($in['issued_at'])->setTimezone(config('app.timezone')) : now();
-            // The clock of a phone may be wrong. A bill made offline is at most a week old and never from the future.
-            $at = $at->isFuture() || $at->lt(now()->subWeek()) ? now() : $at;
-            $day = $at->format('Y-m-d');
+            $first = $customer && ! $customer->bills()->where('status', 'issued')->exists();
+            $seats = $booking ? $booking->items()->whereNotNull('place_id')->orderBy('starts_at')->get()->all() : [];
             $bill = Bill::create([
                 'uuid' => $in['uuid'], 'branch_id' => $branch->id, 'number' => Counter::next('bill'), 'customer_id' => $customer?->id, 'booking_id' => $booking?->id, 'bridal_file_id' => $in['bridal_file_id'] ?? null, 'day' => $day, 'issued_at' => $at,
-                'list_total' => $list, 'subtotal' => $subtotal, 'discount' => $discount, 'discount_reason' => $in['discount_reason'] ?? null, 'tips' => $tip, 'total' => $total, 'was_offline' => (bool) ($in['offline'] ?? false), 'created_by' => $maker->id,
+                'list_total' => $list, 'subtotal' => $subtotal, 'discount' => $discount, 'discount_reason' => $in['discount_reason'] ?? null, 'tips' => $tip, 'vat' => $vat, 'total' => $total, 'was_offline' => (bool) ($in['offline'] ?? false), 'created_by' => $maker->id,
             ]);
             $work = [];
             foreach ($lines as $line) {
-                $item = $bill->items()->create(['kind' => $line['kind'], 'service_id' => $line['service_id'], 'product_id' => $line['product_id'], 'name' => $line['name'], 'qty' => $line['qty'],
+                $seat = $line['service_id'] ? array_find_key($seats, fn (BookingItem $one): bool => $one->service_id === $line['service_id']) : null;
+                $item = $bill->items()->create(['pass_item_id' => $line['pass_item_id'] ?? null, 'place_id' => $seat === null ? null : $seats[$seat]->place_id, 'vat' => $line['vat'], 'added' => $line['added'], 'kind' => $line['kind'], 'service_id' => $line['service_id'], 'product_id' => $line['product_id'], 'name' => $line['name'], 'qty' => $line['qty'],
                     'list_price' => $line['list_price'], 'unit_price' => $line['unit_price'], 'discount' => $line['discount'], 'total' => $line['gross'] - $line['discount']]);
+                if ($seat !== null) {
+                    unset($seats[$seat]);
+                }
+                ($line['pass_item_id'] ?? null) && $club->used($bill, $line['pass_item_id'], $line['gross']);
+                isset($line['sold']) && $club->sold($bill, $line['kind'], $line['gross'], $line['sold']);
                 foreach ($line['staff'] as $one) {
                     $item->shares()->create($one);
                 }
                 $line['product_id'] && app(Stock::class)->take($line['product'], $branch->id, 1000 * $line['product']->pack * $line['qty'], 'sale', 'bill', $bill->id, $day);
                 $line['service_id'] && $work[] = [$item, $line['length'], $line['staff'][0]['member_id'] ?? null];
+            }
+            foreach ($rules as $rule) {
+                $bill->offers()->create(['kind' => $rule['kind'], 'offer_id' => $rule['offer_id'], 'name' => $rule['name'], 'amount' => $rule['amount']]);
+                $rule['kind'] === 'points' && $club->points($customer->id, 'use', -intdiv($rule['amount'], 100), $bill->id);
             }
             foreach ($tips as $one) {
                 $bill->tipLines()->create(['member_id' => Member::findOrFail($one['member_id'])->id, 'amount' => $one['amount']]);
@@ -105,10 +135,12 @@ class Billing
             Journal::post($branch->id, $day, 'bill', $bill->id, [
                 'receivable' => $total + $tip, 'discounts' => $discount, 'service_income' => -($gross['service'] ?? 0), 'product_income' => -($gross['product'] ?? 0),
                 'other_income' => -($gross['travel'] ?? 0) - ($gross['fee'] ?? 0) - ($gross['rental'] ?? 0), 'tips_payable' => -$tip,
+                'passes' => -($gross['pass'] ?? 0), 'memberships' => -($gross['member'] ?? 0), 'gifts' => -($gross['gift'] ?? 0), 'vat_payable' => -$vat, 'vat_inside' => $vat - $added,
             ]);
             $this->receive($bill, $payments, $tip, $day);
             app(Commission::class)->issue($bill);
             app(Materials::class)->forBill($bill, $work, $booking);
+            $customer && $club->reward($bill, $customer, array_sum(array_map(fn (array $l): int => in_array($l['kind'], ['service', 'product'], true) ? $l['gross'] - $l['discount'] : 0, $lines)), $first);
 
             if ($booking) {
                 $booking->status !== 'done' && in_array($booking->status, ['confirmed', 'serving'], true) && app(Bookings::class)->to($booking, 'done');
@@ -117,16 +149,16 @@ class Billing
             // Without internet a walk-in is billed straight from the queue, with no booking in between.
             isset($in['token_uuid']) && Token::where('uuid', $in['token_uuid'])->where('status', 'waiting')->update(['status' => 'done']);
             $event && app(Bridal::class)->settle($event->bridal_file_id);
-            $discount > 0 && ! $event && Audits::note('bill.discount', "#{$bill->number}", ['discount' => $discount, 'subtotal' => $subtotal, 'reason' => $in['discount_reason'] ?? null]);
+            $byHand > 0 && ! $event && Audits::note('bill.discount', "#{$bill->number}", ['discount' => $byHand, 'subtotal' => $subtotal, 'reason' => $in['discount_reason'] ?? null]);
 
             return $bill;
         }, 4);
     }
 
     /** Money that comes later for a bill that was not fully paid. */
-    public function payDue(Bill $bill, string $uuid, string $method, int $amount, ?string $trx): Payment
+    public function payDue(Bill $bill, string $uuid, string $method, int $amount, ?string $trx, ?string $code = null): Payment
     {
-        return DB::transaction(function () use ($bill, $uuid, $method, $amount, $trx): Payment {
+        return DB::transaction(function () use ($bill, $uuid, $method, $amount, $trx, $code): Payment {
             if ($same = Payment::where('uuid', $uuid)->first()) {
                 return $same;
             }
@@ -135,7 +167,7 @@ class Billing
                 throw new Refused('TOO_MUCH', 'বকেয়ার চেয়ে বেশি টাকা নেওয়া যায় না।', 'That is more than what is due.');
             }
 
-            return $this->pay($bill, ['uuid' => $uuid, 'method' => $method, 'amount' => $amount, 'trx' => $trx], 'due', today()->format('Y-m-d'));
+            return $this->pay($bill, ['uuid' => $uuid, 'method' => $method, 'amount' => $amount, 'trx' => $trx, 'code' => $code], 'due', today()->format('Y-m-d'));
         }, 4);
     }
 
@@ -191,6 +223,9 @@ class Billing
             if ($amount > $customer->advance($file?->id)) {
                 throw new Refused('TOO_MUCH', 'কাস্টমারের এত অগ্রিম জমা নেই।', 'The customer does not have that much in advance.');
             }
+            // The points that came with a top-up go back with it.
+            $bonus = $file ? 0 : (int) PointMove::where('customer_id', $customer->id)->where('kind', 'bonus')->sum('points');
+            $bonus > 0 && app(Club::class)->points($customer->id, 'bonus', -intdiv($bonus * $amount, $customer->advance()));
             $day = today()->format('Y-m-d');
             $payment = Payment::create(['uuid' => $uuid, 'branch_id' => Tenant::branch()->id, 'customer_id' => $customer->id, 'bridal_file_id' => $file?->id, 'kind' => 'refund', 'method' => $method, 'amount' => -$amount, 'day' => $day,
                 'note' => Str::limit($reason, 190), 'created_by' => Tenant::member()?->id]);
@@ -232,24 +267,30 @@ class Billing
                 return $bill;
             }
             $this->mustStand($bill);
-            [$day, $all, $due] = [today()->format('Y-m-d'), 0, $bill->due()];
+            [$day, $all, $due, $vat, $added] = [today()->format('Y-m-d'), 0, $bill->due(), 0, 0];
             foreach ($lines as $line) {
                 $item = $bill->items->find($line['bill_item_id']) ?? throw new Refused('GONE', 'বিলের লাইনটি পাওয়া যায়নি।', 'That line of the bill was not found.');
+                if (in_array($item->kind, BillItem::PREPAID, true) || $item->pass_item_id) {
+                    throw new Refused('PREPAID', 'প্যাকেজ, মেম্বারশিপ বা গিফট কার্ডের টাকা এভাবে ফেরত হয় না। কাস্টমারের পাতা থেকে করুন, অথবা বিল বাতিল করুন।', 'Packages, memberships and gift cards are not returned this way. Use the page of the customer, or void the bill.');
+                }
                 $before = $bill->refunds->where('bill_item_id', $item->id);
                 $qty = $item->kind === 'product' ? (int) ($line['qty'] ?? 0) : 0;
-                if ($line['amount'] > $item->total - $before->sum('amount') || $qty > $item->qty - $before->sum('qty')) {
+                if ($line['amount'] > $item->worth() - $before->sum('amount') || $qty > $item->qty - $before->sum('qty')) {
                     throw new Refused('TOO_MUCH', "\"{$item->name}\"-এর জন্য এত ফেরত দেওয়া যায় না।", "That is more than what can be given back for \"{$item->name}\".");
                 }
                 $restock = $qty > 0 && ($line['restock'] ?? false);
                 Refund::create(['uuid' => $uuid, 'bill_id' => $bill->id, 'bill_item_id' => $item->id, 'qty' => $qty, 'amount' => $line['amount'], 'restocked' => $restock, 'reason' => $reason, 'day' => $day, 'created_by' => Tenant::member()->id]);
                 $restock && $this->putBack($bill, $item, $qty, 'return', $day);
-                app(Commission::class)->refund($bill, $item, $item->total - (int) $before->sum('amount'), $line['amount'], $day);
+                app(Commission::class)->refund($bill, $item, $item->worth() - (int) $before->sum('amount'), $line['amount'], $day);
+                $part = fn (int $of): int => $item->worth() > 0 ? intdiv($of * ($before->sum('amount') + $line['amount']), $item->worth()) - intdiv($of * $before->sum('amount'), $item->worth()) : 0;
+                [$vat, $added] = [$vat + $part($item->vat), $added + $part($item->added)];
                 $all += $line['amount'];
             }
             if ($all <= 0) {
                 throw new Refused('NOTHING', 'ফেরতের পরিমাণ লিখুন।', 'Enter an amount to give back.');
             }
-            Journal::post($bill->branch_id, $day, 'bill', $bill->id, ['refunds' => $all, 'receivable' => -$all]);
+            Journal::post($bill->branch_id, $day, 'bill', $bill->id, ['refunds' => $all - $added, 'receivable' => -$all, 'vat_payable' => $vat, 'vat_inside' => $added - $vat]);
+            app(Club::class)->refund($bill, $all);
             $back = $all - min($all, $due);
             if ($back > 0) {
                 $this->pay($bill, ['method' => $method, 'amount' => -$back, 'note' => $reason], 'refund', $day);
@@ -269,6 +310,7 @@ class Billing
                 return $bill;
             }
             $day = today()->format('Y-m-d');
+            app(Club::class)->void($bill, $day);
             foreach ($bill->payments->groupBy('method') as $method => $rows) {
                 $sum = (int) $rows->sum('amount');
                 if ($sum !== 0) {
@@ -296,8 +338,9 @@ class Billing
     // ------------------------------------------------------------------ inside
 
     /** @return array{0: list<array<string, mixed>>, 1: int, 2: int} the lines, their sum at list prices and what was taken off in the prices */
-    private function lines(array $items, array $extra = [], int $agreed = 0): array
+    private function lines(array $items, array $extra, int $agreed, ?Customer $customer, Carbon $at): array
     {
+        $taken = [];
         $services = Service::with('prices')->findMany(array_filter(array_column($items, 'service_id')))->keyBy('id');
         $products = Product::findMany(array_filter(array_column($items, 'product_id')))->keyBy('id');
         $people = Member::findMany(collect($items)->pluck('staff')->flatten(1)->pluck('member_id')->filter()->unique())->keyBy('id');
@@ -311,6 +354,11 @@ class Billing
                 $level = $people[$staff[0]['member_id']]->level;
                 $fixed = $n < $agreed ? $item['unit_price'] : $service->priceFor((string) ($item['length'] ?? ''), $level);
                 $line = ['kind' => 'service', 'service_id' => $service->id, 'product_id' => null, 'name' => $service->name, 'length' => $item['length'] ?? null];
+                if (isset($item['pass_item_id'])) {
+                    // Paid already with a package: worth its part of the price of that.
+                    $fixed = $item['unit_price'] = app(Club::class)->cover((int) $item['pass_item_id'], $customer, $service->id, $at, $taken);
+                    [$qty, $line['pass_item_id']] = [1, (int) $item['pass_item_id']];
+                }
             } else {
                 $product = $products[$item['product_id'] ?? 0] ?? throw new Refused('GONE', 'পণ্যটি আর নেই।', 'That product is no longer there.');
                 if ($product->purpose === 'work') {
@@ -328,13 +376,33 @@ class Billing
         foreach ($extra as $one) {
             $list += $one['list'] ?? $one['price'];
             $given += max(0, ($one['list'] ?? $one['price']) - $one['price']);
-            $one['price'] > 0 && $lines[] = ['kind' => $one['kind'], 'service_id' => null, 'product_id' => null, 'name' => $one['name'], 'qty' => 1, 'list_price' => $one['list'] ?? $one['price'], 'unit_price' => $one['price'], 'gross' => $one['price'], 'discount' => 0, 'staff' => []];
+            $one['price'] > 0 && $lines[] = (isset($one['sold']) ? ['sold' => $one['sold']] : []) + ['kind' => $one['kind'], 'service_id' => null, 'product_id' => null, 'name' => $one['name'], 'qty' => 1, 'list_price' => $one['list'] ?? $one['price'], 'unit_price' => $one['price'], 'gross' => $one['price'], 'discount' => 0, 'staff' => []];
         }
         if ($lines === []) {
             throw new Refused('EMPTY', 'বিলে অন্তত একটি সার্ভিস বা পণ্য লাগবে।', 'A bill needs at least one service or product.');
         }
 
         return [$lines, $list, $given];
+    }
+
+    /**
+     * The VAT of each line, and how much of it comes on top. What is paid before the service is taxed with the service.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     * @return array{0: list<array<string, mixed>>, 1: int, 2: int}
+     */
+    private function vat(array $lines, bool $settled): array
+    {
+        $rule = Tenant::salon()->setting('vat');
+        $rate = $rule['on'] ? (int) $rule['rate'] : 0;
+        foreach ($lines as &$line) {
+            $net = in_array($line['kind'], ['service', 'product', 'travel', 'rental'], true) ? $line['gross'] - $line['discount'] : 0;
+            $inside = $settled || $rule['inside'] || ($line['pass_item_id'] ?? null);
+            $line['vat'] = $inside ? $net - intdiv($net * 10000 + intdiv(10000 + $rate, 2), 10000 + $rate) : Split::part($net, $rate);
+            $line['added'] = $inside ? 0 : $line['vat'];
+        }
+
+        return [$lines, array_sum(array_column($lines, 'vat')), array_sum(array_column($lines, 'added'))];
     }
 
     /** @return list<array{member_id: int, share: int}> */
@@ -364,9 +432,9 @@ class Billing
     /** The tips come out of the money first, never out of an advance. */
     private function receive(Bill $bill, array $payments, int $tip, string $day): void
     {
-        usort($payments, fn (array $a, array $b): int => ($a['method'] === 'advance') <=> ($b['method'] === 'advance'));
+        usort($payments, fn (array $a, array $b): int => isset(Journal::STORED[$a['method']]) <=> isset(Journal::STORED[$b['method']]));
         foreach ($payments as $payment) {
-            $forTip = $payment['method'] === 'advance' ? 0 : min($tip, $payment['amount']);
+            $forTip = isset(Journal::STORED[$payment['method']]) ? 0 : min($tip, $payment['amount']);
             $tip -= $forTip;
             $forTip > 0 && $this->pay($bill, ['amount' => $forTip] + $payment, 'tip', $day);
             $payment['amount'] > $forTip && $this->pay($bill, ['amount' => $payment['amount'] - $forTip] + $payment, 'bill', $day, $forTip === 0);
@@ -382,12 +450,14 @@ class Billing
                 throw new Refused('NO_ADVANCE', 'কাস্টমারের এত অগ্রিম জমা নেই।', 'The customer does not have that much in advance.');
             }
             AdvanceMove::create(['customer_id' => $bill->customer_id, 'booking_id' => $bill->booking_id, 'bill_id' => $bill->id, 'bridal_file_id' => $bill->bridal_file_id, 'amount' => -$amount]);
+        } elseif ($method === 'gift') {
+            app(Club::class)->payWith((string) ($payment['code'] ?? ''), $bill, $amount);
         } elseif ($amount > 0 && $check) {
             $this->freshTrx($method, $payment['trx'] ?? null);
         }
         $made = Payment::create(['uuid' => $payment['uuid'] ?? (string) Str::uuid(), 'branch_id' => $bill->branch_id, 'customer_id' => $bill->customer_id, 'bill_id' => $bill->id, 'booking_id' => $bill->booking_id, 'bridal_file_id' => $bill->bridal_file_id, 'kind' => $kind,
             'method' => $method, 'amount' => $amount, 'trx' => $payment['trx'] ?? null, 'day' => $day, 'note' => isset($payment['note']) ? Str::limit($payment['note'], 190) : null, 'created_by' => Tenant::member()->id]);
-        Journal::post($bill->branch_id, $day, 'bill', $bill->id, [$method === 'advance' ? 'advances' : $method => $amount, 'receivable' => -$amount]);
+        Journal::post($bill->branch_id, $day, 'bill', $bill->id, [Journal::STORED[$method] ?? $method => $amount, 'receivable' => -$amount]);
 
         return $made;
     }

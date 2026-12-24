@@ -3,7 +3,10 @@
 use App\Http\Controllers\Api\BillController;
 use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\BridalController;
+use App\Http\Controllers\Api\CareController;
 use App\Http\Controllers\Api\CatalogController;
+use App\Http\Controllers\Api\ClubController;
+use App\Http\Controllers\Api\ComebackController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DutyController;
 use App\Http\Controllers\Api\MyController;
@@ -35,6 +38,7 @@ Route::controller(PublicController::class)->prefix('public')->group(function ():
     Route::post('r/{code}', 'rate')->where('code', '[a-z0-9]{20}')->middleware('throttle:10,10');
     Route::get('tv/{key}', 'tv')->where('key', '[A-Za-z0-9]{32}')->middleware('throttle:60,1');
     Route::get('{slug}', 'salon')->middleware('throttle:60,1');
+    Route::get('{slug}/gallery/{uuid}', 'photo')->whereUuid('uuid')->middleware('throttle:240,1');
     Route::get('{slug}/times', 'times')->middleware('throttle:60,1');
     Route::post('{slug}/requests', 'ask')->middleware('throttle:8,60');
     Route::get('{slug}/requests/{code}', 'status')->middleware('throttle:60,1');
@@ -96,6 +100,23 @@ Route::middleware('signed-in')->group(function (): void {
             Route::get('customers/{customer}', 'show');
             Route::put('customers/{customer}', 'update');
         });
+        Route::controller(CareController::class)->group(function (): void {
+            Route::put('customers/{customer}/care', 'care');
+            Route::post('customers/{customer}/formulas', 'formula');
+            Route::delete('formulas/{formula}', 'dropFormula');
+            Route::post('customers/{customer}/tests', 'test');
+            Route::put('customers/{customer}/tests/{test}', 'test');
+            Route::post('customers/{customer}/photos', 'photo');
+            Route::put('photos/{photo:uuid}', 'change');
+            Route::get('gallery', 'gallery');
+        });
+        Route::controller(ClubController::class)->group(function (): void {
+            Route::get('customers/{customer}/wallet', 'wallet');
+            Route::post('customers/{customer}/topup', 'topUp');
+            Route::get('gift-card', 'find');
+        });
+        Route::get('comeback', [ComebackController::class, 'index']);
+        Route::post('comeback', [ComebackController::class, 'asked']);
         Route::controller(BridalController::class)->prefix('bridal')->group(function (): void {
             Route::get('/', 'index');
             Route::get('days', 'days');
@@ -140,6 +161,16 @@ Route::middleware('signed-in')->group(function (): void {
         Route::post('bills/{bill}/refund', [BillController::class, 'refund']);
         Route::post('bills/{bill}/void', [BillController::class, 'void']);
         Route::post('customers/{customer}/return-advance', [CustomerController::class, 'returnAdvance']);
+        Route::controller(ClubController::class)->group(function (): void {
+            Route::get('club', 'index');
+            Route::post('plans', 'savePlan');
+            Route::put('plans/{plan}', 'savePlan');
+            Route::post('offers', 'saveOffer');
+            Route::put('offers/{offer}', 'saveOffer');
+            Route::post('customers/{customer}/points', 'fixPoints');
+            Route::post('passes/{pass}/return', 'giveBack');
+            Route::post('passes/{pass}/extend', 'extend');
+        });
         Route::controller(CatalogController::class)->group(function (): void {
             Route::post('services', 'saveService');
             Route::put('services/{service}', 'saveService');

@@ -43,6 +43,14 @@ abstract class TestCase extends BaseTestCase
         parent::tearDown();
     }
 
+    /** Another day: everybody signs in again and the package was just looked up. */
+    protected function on(string|Carbon $time): void
+    {
+        Carbon::setTestNow($time);
+        $this->keys = [];
+        Salon::query()->update(['access_checked_at' => now()]);
+    }
+
     /** @param array<string, mixed> $more */
     protected function salon(int $hubUser = 1, string $kind = 'ladies', array $more = []): Salon
     {

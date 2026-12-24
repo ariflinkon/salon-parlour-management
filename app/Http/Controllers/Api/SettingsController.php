@@ -45,6 +45,9 @@ class SettingsController extends Controller
             'bridal_per_day' => 'sometimes|nullable|integer|between:1,50', 'bridal_advance' => 'sometimes|integer|between:0,10000', 'quote_days' => 'sometimes|integer|between:1,90', 'bridal_terms' => 'sometimes|array:cancel,change,refund', 'bridal_terms.*' => 'required|string|max:1000',
             'bridal_checks' => 'sometimes|array|max:30', 'bridal_checks.*' => 'required|string|max:160', 'home_kit' => 'sometimes|array|max:30', 'home_kit.*' => 'required|string|max:80', 'home_contact' => 'sometimes|array:name,phone', 'home_contact.name' => 'nullable|string|max:80', 'home_contact.phone' => 'nullable|string|max:20',
             'commission_on' => 'sometimes|in:net,gross', 'clock' => 'sometimes|in:counter,any,off', 'manager_pay' => 'sometimes|boolean', 'overuse' => 'sometimes|integer|between:0,10000', 'expiry_days' => 'sometimes|integer|between:1,365',
+            'vat' => 'sometimes|array:on,rate,inside,bin', 'vat.on' => 'required_with:vat|boolean', 'vat.rate' => 'required_with:vat|integer|between:0,10000', 'vat.inside' => 'required_with:vat|boolean', 'vat.bin' => 'nullable|string|max:30',
+            'points' => 'sometimes|array:on,per,refer,referred', 'points.on' => 'required_with:points|boolean', 'points.per' => 'required_with:points|integer|between:0,10000000', 'points.refer' => 'required_with:points|integer|between:0,10000', 'points.referred' => 'required_with:points|integer|between:0,10000',
+            'topups' => 'sometimes|array|max:10', 'topups.*.from' => 'required|integer|between:10000,1000000000', 'topups.*.points' => 'required|integer|between:1,100000', 'gift_months' => 'sometimes|integer|between:0,120', 'away_days' => 'sometimes|integer|between:7,730',
         ]);
         $salon = Tenant::salon();
         if (filled($data['home_contact']['phone'] ?? null)) {
@@ -58,7 +61,7 @@ class SettingsController extends Controller
             Audits::note('settings.wallets', null, $data['wallets']);
             $data['wallets'] += $salon->setting('wallets') + Defaults::SETTINGS['wallets'];
         }
-        foreach (['commission_on', 'manager_pay'] as $key) {
+        foreach (['commission_on', 'manager_pay', 'vat', 'points'] as $key) {
             isset($data[$key]) && $data[$key] !== $salon->setting($key) && Audits::note("settings.$key", null, ['to' => $data[$key]]);
         }
         $salon->update(['settings' => $data + $salon->settings]);

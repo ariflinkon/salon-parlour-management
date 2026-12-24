@@ -10,8 +10,10 @@ use App\Models\BridalFile;
 use App\Models\BridalPackage;
 use App\Models\Device;
 use App\Models\Member;
+use App\Models\Offer;
 use App\Models\Paper;
 use App\Models\Place;
+use App\Models\Plan;
 use App\Models\Product;
 use App\Models\RecipeItem;
 use App\Models\Rental;
@@ -100,6 +102,8 @@ class SessionController extends Controller
                 'services' => Service::with('prices')->orderBy('sort')->orderBy('id')->get()->map(Show::service(...))->all(),
                 'bridal' => $salon->has('bridal'), 'bridal_files' => BridalFile::exists(), 'areas' => Area::orderBy('name')->get(['id', 'name', 'charge', 'travel_min', 'is_active']),
                 'packages' => BridalPackage::orderBy('id')->get(['id', 'name', 'items', 'note', 'is_active']),
+                'plans' => Plan::orderBy('id')->get(['id', 'kind', 'name', 'price', 'days', 'items', 'discount', 'products_too', 'is_active']),
+                'offers' => Offer::orderBy('id')->get(['id', 'name', 'percent', 'amount', 'min_total', 'service_ids', 'who', 'from_day', 'to_day', 'weekdays', 'from_min', 'to_min', 'is_online', 'is_active']),
                 'places' => Place::orderBy('sort')->orderBy('id')->get(['id', 'name', 'kind', 'is_active', 'sort']),
             ] + $this->shelf($member->hasRole('owner', 'manager'));
             isset($all['settings']['wallets']['qr']) && $all['settings']['wallets']['qr'] = url("media/{$salon->uuid}/{$all['settings']['wallets']['qr']}");

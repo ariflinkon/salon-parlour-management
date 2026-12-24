@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\Api\ClubController;
 use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\Booking;
@@ -30,7 +31,7 @@ class Show
         }
         $all = ['id' => $customer->id, 'name' => $customer->name];
 
-        return self::seesPhones() ? $all + ['phone' => $customer->phone, 'gender' => $customer->gender, 'note' => $customer->note, 'is_blocked' => $customer->is_blocked] : $all;
+        return self::seesPhones() ? $all + ['phone' => $customer->phone, 'gender' => $customer->gender, 'note' => $customer->note, 'is_blocked' => $customer->is_blocked, 'birthday' => $customer->birthday, 'wants_offers' => $customer->wants_offers ?? true] : $all;
     }
 
     public static function seesPhones(): bool
@@ -76,7 +77,7 @@ class Show
     public static function service(Service $service): array
     {
         return ['id' => $service->id, 'category_id' => $service->service_category_id, 'name' => $service->name, 'name_en' => $service->name_en, 'work_min' => $service->work_min, 'wait_min' => $service->wait_min, 'finish_min' => $service->finish_min,
-            'place' => $service->place, 'price' => $service->price, 'price_by' => $service->price_by, 'is_online' => $service->is_online, 'is_active' => $service->is_active, 'sort' => $service->sort,
+            'place' => $service->place, 'price' => $service->price, 'price_by' => $service->price_by, 'is_online' => $service->is_online, 'is_active' => $service->is_active, 'sort' => $service->sort, 'again_days' => $service->again_days, 'patch_test' => (bool) $service->patch_test,
             'prices' => $service->prices->map(fn ($p): array => ['length' => $p->length, 'level' => $p->level, 'price' => $p->price])->all()];
     }
 
@@ -109,11 +110,12 @@ class Show
     public static function bill(Bill $bill, bool $whole = true): array
     {
         $head = ['id' => $bill->id, 'uuid' => $bill->uuid, 'bridal_file_id' => $bill->bridal_file_id, 'number' => $bill->number, 'status' => $bill->status, 'issued_at' => $bill->issued_at->format(self::TIME), 'customer' => self::customer($bill->customer), 'subtotal' => $bill->subtotal, 'discount' => $bill->discount,
-            'tips' => $bill->tips, 'total' => $bill->total, 'paid' => $bill->paid(), 'refunded' => $bill->refunded(), 'due' => $bill->due(), 'was_offline' => $bill->was_offline];
+            'tips' => $bill->tips, 'vat' => $bill->vat ?? 0, 'total' => $bill->total, 'paid' => $bill->paid(), 'refunded' => $bill->refunded(), 'due' => $bill->due(), 'was_offline' => $bill->was_offline];
 
         return $whole ? $head + [
+            'added' => (int) $bill->items->sum('added'), 'offers' => $bill->offers->map(fn ($o): array => ['kind' => $o->kind, 'name' => $o->name, 'amount' => $o->amount])->all(), 'cards' => $bill->cards->map(ClubController::card(...))->all(),
             'booking_id' => $bill->booking_id, 'discount_reason' => $bill->discount_reason, 'void_reason' => $bill->void_reason, 'voided_at' => $bill->voided_at?->format(self::TIME), 'made_by' => $bill->maker?->name,
-            'items' => $bill->items->map(fn (BillItem $i): array => ['id' => $i->id, 'kind' => $i->kind, 'name' => $i->name, 'qty' => $i->qty, 'unit_price' => $i->unit_price, 'discount' => $i->discount, 'total' => $i->total,
+            'items' => $bill->items->map(fn (BillItem $i): array => ['id' => $i->id, 'kind' => $i->kind, 'name' => $i->name, 'qty' => $i->qty, 'unit_price' => $i->unit_price, 'discount' => $i->discount, 'total' => $i->total, 'added' => $i->added ?? 0, 'by_pass' => $i->pass_item_id !== null,
                 'refunded' => (int) $bill->refunds->where('bill_item_id', $i->id)->sum('amount'), 'staff' => $i->shares->map(fn ($s): array => ['member_id' => $s->member_id, 'name' => $s->member->name, 'share' => $s->share])->all(),
                 'service_id' => $i->service_id, 'uses' => $i->uses->map(fn ($u): array => ['product_id' => $u->product_id, 'name' => $u->product->name, 'unit' => $u->product->unit, 'planned' => $u->planned, 'used' => $u->used, 'reason' => $u->reason, 'by_recipe' => $u->by_recipe] + (Tenant::member()?->hasRole('owner', 'manager') ? ['cost' => $u->cost] : []))->all(),
                 'redos' => $i->redos->map(fn ($r): array => ['day' => $r->day->format('Y-m-d'), 'by' => $r->member->name, 'reason' => $r->reason])->all()])->all(),

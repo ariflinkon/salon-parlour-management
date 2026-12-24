@@ -11,6 +11,8 @@ use App\Models\BridalFile;
 use App\Models\Customer;
 use App\Models\Deposit;
 use App\Models\Member;
+use App\Models\Offer;
+use App\Models\Photo;
 use App\Models\Rating;
 use App\Models\Salon;
 use App\Models\Service;
@@ -22,10 +24,13 @@ use App\Services\Planner;
 use App\Services\Quality;
 use App\Services\Queue;
 use App\Support\Phone;
+use App\Support\Picture;
 use App\Support\Platform;
 use App\Support\Tenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
@@ -52,10 +57,25 @@ class PublicController extends Controller
             'services' => $services->map(fn (Service $s): array => ['id' => $s->id, 'category_id' => $s->service_category_id, 'name' => $s->name, 'name_en' => $s->name_en, 'minutes' => $s->minutes(), 'by_length' => in_array($s->price_by, ['length', 'both'], true),
                 'price' => $prices ? $s->priceRange() : null])->all(),
             'people' => $salon->setting('online_staff') ? $this->people()->map(fn (Member $m): array => ['id' => $m->id, 'name' => $m->name, 'service_ids' => $m->services->modelKeys()])->all() : [],
+            'offers' => Offer::where('is_active', true)->where('is_online', true)->where(fn ($q) => $q->whereNull('to_day')->orWhereDate('to_day', '>=', today()))->orderBy('id')->get(['name', 'percent', 'amount', 'min_total', 'service_ids', 'who', 'from_day', 'to_day', 'weekdays', 'from_min', 'to_min']),
+            'gallery' => $this->shown()->orderByDesc('id')->limit(12)->get()->map(fn (Photo $p): array => ['uuid' => $p->uuid, 'kind' => $p->kind, 'service_id' => $p->service_id])->all(),
             'genders' => $this->people()->pluck('gender')->filter()->unique()->count() > 1,
             // Says when the page was opened. A form sent within seconds was not filled in by a person.
             'ticket' => Crypt::encryptString(json_encode(['salon' => $salon->id, 'at' => time()])),
         ]);
+    }
+
+    /** A picture of the gallery. Only what the customer allowed for promotion and the salon chose to show, and only as long as that is so. */
+    public function photo(string $slug, string $uuid): Response
+    {
+        $this->find($slug);
+
+        return response(Picture::unlock(PhotoController::path($this->shown()->where('uuid', $uuid)->firstOrFail())))->header('Content-Type', 'image/jpeg')->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
+    }
+
+    private function shown(): Builder
+    {
+        return Photo::whereIn('kind', ['before', 'after'])->where('consent', 'promo')->where('is_shown', true);
     }
 
     public function times(Request $request, string $slug): JsonResponse

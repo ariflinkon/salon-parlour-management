@@ -83,7 +83,7 @@ class Commission
                     $expected = $this->expected($item, $bill->day, $old->first()->basis ?? Tenant::salon()->setting('commission_on'));
                     foreach ($expected as $member => $line) {
                         foreach (['sale', 'base', 'amount'] as $part) {
-                            $line[$part] = $back > 0 && $item->total > 0 ? intdiv($line[$part] * ($item->total - $back), $item->total) : $line[$part];
+                            $line[$part] = $back > 0 && $item->total > 0 ? intdiv($line[$part] * ($item->worth() - $back), $item->worth()) : $line[$part];
                             $line[$part] -= (int) $old->where('member_id', $member)->sum($part);
                         }
                         $added += (int) $this->write($bill, $item->id, $member, 'rate', $bill->day->format('Y-m-d'), $line);

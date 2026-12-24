@@ -14,7 +14,7 @@ class Photo extends Model
 
     protected $guarded = ['id', 'salon_id'];
 
-    protected $casts = ['consent_at' => 'datetime'];
+    protected $casts = ['consent_at' => 'datetime', 'day' => 'date:Y-m-d', 'is_shown' => 'boolean'];
 
     public function customer(): BelongsTo
     {

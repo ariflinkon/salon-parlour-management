@@ -13,7 +13,16 @@ class BillItem extends Model
 
     protected $guarded = ['id', 'salon_id'];
 
-    protected $casts = ['qty' => 'integer', 'unit_price' => 'integer', 'list_price' => 'integer', 'discount' => 'integer', 'total' => 'integer'];
+    protected $casts = ['qty' => 'integer', 'unit_price' => 'integer', 'list_price' => 'integer', 'discount' => 'integer', 'total' => 'integer', 'vat' => 'integer', 'added' => 'integer'];
+
+    /** Lines that are paid now and served later. */
+    public const PREPAID = ['pass', 'member', 'gift'];
+
+    /** What the customer pays for this line, with the VAT that came on top. */
+    public function worth(): int
+    {
+        return $this->total + $this->added;
+    }
 
     public function shares(): HasMany
     {

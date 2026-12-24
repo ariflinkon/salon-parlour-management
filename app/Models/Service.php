@@ -15,7 +15,7 @@ class Service extends Model
 
     protected $guarded = ['id', 'salon_id'];
 
-    protected $casts = ['price' => 'integer', 'is_online' => 'boolean', 'is_active' => 'boolean', 'work_min' => 'integer', 'wait_min' => 'integer', 'finish_min' => 'integer'];
+    protected $casts = ['price' => 'integer', 'is_online' => 'boolean', 'is_active' => 'boolean', 'work_min' => 'integer', 'wait_min' => 'integer', 'finish_min' => 'integer', 'again_days' => 'integer', 'patch_test' => 'boolean'];
 
     public function category(): BelongsTo
     {

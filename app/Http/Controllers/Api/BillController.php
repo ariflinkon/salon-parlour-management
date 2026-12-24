@@ -18,6 +18,8 @@ class BillController extends Controller
 {
     private const METHODS = 'cash,bkash,nagad,rocket,card,bank,advance';
 
+    private const CARD = 'nullable|string|max:30';                  // the code of a gift card
+
     public function __construct(private readonly Billing $billing) {}
 
     public function index(Request $request): JsonResponse
@@ -42,14 +44,15 @@ class BillController extends Controller
     {
         $data = $request->validate([
             'uuid' => 'required|uuid', 'customer_id' => ['nullable', 'integer', self::own('customers')], 'name' => 'nullable|string|max:120', 'phone' => 'nullable|string|max:20', 'booking_id' => ['nullable', 'integer', self::own('bookings')],
-            'travel' => 'nullable|integer|min:0|max:100000000', 'items' => 'required|array|min:1|max:60', 'items.*.service_id' => ['nullable', 'required_without:items.*.product_id', 'integer', self::own('services')], 'items.*.product_id' => ['nullable', 'integer', self::own('products')],
+            'travel' => 'nullable|integer|min:0|max:100000000', 'items' => 'required_without:sell|array|max:60', 'sell' => 'nullable|array|max:10', 'sell.*.plan_id' => ['nullable', 'required_without:sell.*.gift', 'integer', self::own('plans')], 'sell.*.gift' => 'nullable|integer|between:10000,10000000', 'sell.*.to_name' => 'nullable|string|max:120', 'sell.*.message' => 'nullable|string|max:200',
+            'offer_id' => ['nullable', 'integer', self::own('offers')], 'points' => 'nullable|integer|min:0|max:1000000', 'items.*.pass_item_id' => ['nullable', 'integer', self::own('pass_items')], 'items.*.service_id' => ['nullable', 'required_without:items.*.product_id', 'integer', self::own('services')], 'items.*.product_id' => ['nullable', 'integer', self::own('products')],
             'items.*.qty' => 'nullable|integer|between:1,1000', 'items.*.unit_price' => 'nullable|integer|between:0,100000000', 'items.*.length' => 'nullable|in:short,medium,long,extra',
             'items.*.staff' => 'nullable|array|max:8', 'items.*.staff.*.member_id' => ['required', 'integer', self::own('members')], 'items.*.staff.*.share' => 'nullable|integer|between:1,10000',
             'discount' => 'nullable|integer|min:0|max:100000000', 'discount_reason' => 'nullable|string|max:190', 'tips' => 'nullable|array|max:20', 'tips.*.member_id' => ['required', 'integer', self::own('members')], 'tips.*.amount' => 'required|integer|min:0|max:100000000',
-            'payments' => 'nullable|array|max:8', 'payments.*.method' => 'required|in:'.self::METHODS, 'payments.*.amount' => 'required|integer|min:0|max:1000000000', 'payments.*.trx' => 'nullable|string|max:60', 'issued_at' => 'nullable|date', 'offline' => 'nullable|boolean', 'token_uuid' => 'nullable|uuid',
+            'payments' => 'nullable|array|max:8', 'payments.*.method' => 'required|in:gift,'.self::METHODS, 'payments.*.code' => self::CARD, 'payments.*.amount' => 'required|integer|min:0|max:1000000000', 'payments.*.trx' => 'nullable|string|max:60', 'issued_at' => 'nullable|date', 'offline' => 'nullable|boolean', 'token_uuid' => 'nullable|uuid',
         ]);
         $customer = app(Bookings::class)->customer($data['customer_id'] ?? null, $data['name'] ?? null, $data['phone'] ?? null);
-        $bill = $this->billing->issue(Tenant::branch(), ['customer_id' => $customer?->id] + $data);
+        $bill = $this->billing->issue(Tenant::branch(), ['customer_id' => $customer?->id] + $data + ['items' => []]);
         $bill->wasRecentlyCreated && app(Messenger::class)->auto('receipt', $bill);
 
         return $this->one($bill, 201);
@@ -57,8 +60,8 @@ class BillController extends Controller
 
     public function pay(Request $request, Bill $bill): JsonResponse
     {
-        $data = $request->validate(['uuid' => 'required|uuid', 'method' => 'required|in:'.self::METHODS, 'amount' => 'required|integer|min:1|max:1000000000', 'trx' => 'nullable|string|max:60']);
-        $this->billing->payDue($bill, $data['uuid'], $data['method'], $data['amount'], $data['trx'] ?? null);
+        $data = $request->validate(['uuid' => 'required|uuid', 'method' => 'required|in:gift,'.self::METHODS, 'amount' => 'required|integer|min:1|max:1000000000', 'trx' => 'nullable|string|max:60', 'code' => self::CARD]);
+        $this->billing->payDue($bill, $data['uuid'], $data['method'], $data['amount'], $data['trx'] ?? null, $data['code'] ?? null);
 
         return $this->one($bill->refresh());
     }
@@ -86,6 +89,6 @@ class BillController extends Controller
 
     private function one(Bill $bill, int $status = 200): JsonResponse
     {
-        return response()->json(['bill' => Show::bill($bill->load('customer', 'items.shares.member', 'items.redos.member', 'items.uses.product', 'rating.items', 'tipLines.member', 'payments', 'refunds', 'maker')) + ['advance' => $bill->customer?->advance($bill->bridal_file_id) ?? 0]], $status);
+        return response()->json(['bill' => Show::bill($bill->load('customer', 'offers', 'cards.moves', 'items.shares.member', 'items.redos.member', 'items.uses.product', 'rating.items', 'tipLines.member', 'payments', 'refunds', 'maker')) + ['advance' => $bill->customer?->advance($bill->bridal_file_id) ?? 0]], $status);
     }
 }

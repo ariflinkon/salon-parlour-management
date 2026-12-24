@@ -35,6 +35,11 @@ class Defaults
         'manager_pay' => false,                                     // whether a manager sees and settles the wages
         'overuse' => 2000,                                          // of 10,000: so much more than the recipe needs a reason
         'expiry_days' => 30,                                        // so long before it expires a batch is pointed out
+        'vat' => ['on' => false, 'rate' => 1500, 'inside' => false, 'bin' => null], // rate of 10,000; inside: the prices have it in them already
+        'points' => ['on' => false, 'per' => 10000, 'refer' => 100, 'referred' => 50], // one point for so much poisha; a point is worth one taka
+        'topups' => [],                                             // [{"from": poisha, "points": 500}]: a present for paying in advance
+        'gift_months' => 12,                                        // how long a gift card is good; 0 for ever
+        'away_days' => 60,                                          // after so many days somebody "has not come for long"
         'step' => 15,                                               // minutes between the times offered
     ];
 

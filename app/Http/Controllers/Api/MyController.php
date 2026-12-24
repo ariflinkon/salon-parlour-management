@@ -9,12 +9,15 @@ use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\BridalCheck;
 use App\Models\CommissionLine;
+use App\Models\Formula;
 use App\Models\HomeVisit;
 use App\Models\Leave;
+use App\Models\PatchTest;
 use App\Models\PaySlip;
 use App\Models\Product;
 use App\Models\ProductUse;
 use App\Models\Roster;
+use App\Models\Service;
 use App\Models\StaffPayment;
 use App\Services\Bookings;
 use App\Services\Duty;
@@ -49,7 +52,7 @@ class MyController extends Controller
                 'id' => $i->id, 'booking_id' => $i->booking_id, 'service' => $i->name, 'length' => $i->length, 'place' => $i->place?->name, 'starts_at' => $i->starts_at->format('Y-m-d\TH:i'), 'ends_at' => $i->endsAt()->format('Y-m-d\TH:i'),
                 'work_min' => $i->work_min, 'wait_min' => $i->wait_min, 'finish_min' => $i->finish_min, 'status' => $i->booking->status, 'version' => $i->booking->version, 'note' => self::withoutNumbers($i->booking->note), 'customer' => self::shortName($i->booking->customer?->name),
                 'for_whom' => self::withoutNumbers($i->bridal?->for_whom), 'event' => $i->booking->event ? ['kind' => $i->booking->event->kind, 'ready_at' => $i->booking->event->ready_at?->format('Y-m-d\TH:i'), 'photos' => $i->booking->event->file->photos->where('kind', 'idea')->pluck('uuid')->values()] : null,
-                'visit' => $this->visit($i->booking), 'uses' => $this->materials($i, $uses[$i->id] ?? null),
+                'care' => $this->care($i), 'visit' => $this->visit($i->booking), 'uses' => $this->materials($i, $uses[$i->id] ?? null),
             ])->all()]);
     }
 
@@ -62,6 +65,20 @@ class MyController extends Controller
         }
 
         return $rows->values()->all();
+    }
+
+    /** What they must know before they touch the skin or mix the colour: only on the day, only about whom they work on. @return array<string, mixed>|null */
+    private function care(BookingItem $item): ?array
+    {
+        $customer = $item->booking->customer;
+        if ($customer === null || ! $item->starts_at->isToday()) {
+            return null;
+        }
+        $formula = Formula::where('customer_id', $customer->id)->when($item->service_id, fn ($q) => $q->where(fn ($q) => $q->whereNull('service_id')->orWhere('service_id', $item->service_id)))->orderByDesc('day')->orderByDesc('id')->first();
+        $tested = Service::whereKey($item->service_id)->value('patch_test') ? PatchTest::where('customer_id', $customer->id)->orderByDesc('day')->orderByDesc('id')->value('result') ?? 'none' : null;
+        $all = array_filter(['allergy' => self::withoutNumbers($customer->care['allergy'] ?? null), 'skin' => self::withoutNumbers($customer->care['skin'] ?? null), 'formula' => $formula ? ['day' => $formula->day->format('Y-m-d'), 'text' => self::withoutNumbers($formula->text)] : null, 'test' => $tested]);
+
+        return $all ?: null;
     }
 
     /** "I took so much of it." */

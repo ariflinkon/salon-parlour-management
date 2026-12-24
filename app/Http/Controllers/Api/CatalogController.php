@@ -34,7 +34,9 @@ class CatalogController extends Controller
             'work_min' => 'required|integer|between:5,720|multiple_of:5', 'wait_min' => 'required|integer|between:0,360|multiple_of:5', 'finish_min' => 'required|integer|between:0,360|multiple_of:5', 'place' => 'required|in:chair,room,none',
             'price' => 'nullable|integer|between:0,100000000', 'price_by' => 'required|in:one,length,level,both', 'prices' => 'nullable|array|max:16', 'prices.*.length' => 'nullable|in:short,medium,long,extra', 'prices.*.level' => 'nullable|in:junior,senior,expert',
             'prices.*.price' => 'required|integer|between:0,100000000', 'is_online' => 'required|boolean', 'is_active' => 'required|boolean',
+            'again_days' => 'nullable|integer|between:1,730', 'patch_test' => 'nullable|boolean',
         ]);
+        $data['patch_test'] = (bool) ($data['patch_test'] ?? false);
         $service = DB::transaction(function () use ($data, $service): Service {
             $category = $data['category_id'] ?? ServiceCategory::firstOrCreate(['name' => trim($data['category'])], ['sort' => 1 + (int) ServiceCategory::max('sort')])->id;
             $row = ['service_category_id' => $category] + array_diff_key($data, array_flip(['category', 'category_id', 'prices']));

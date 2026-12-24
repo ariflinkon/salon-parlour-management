@@ -17,7 +17,7 @@ class Bill extends Model
     protected $guarded = ['id', 'salon_id'];
 
     protected $casts = ['day' => 'date:Y-m-d', 'issued_at' => 'datetime', 'voided_at' => 'datetime', 'number' => 'integer', 'list_total' => 'integer', 'subtotal' => 'integer', 'discount' => 'integer',
-        'tips' => 'integer', 'total' => 'integer', 'was_offline' => 'boolean'];
+        'tips' => 'integer', 'vat' => 'integer', 'total' => 'integer', 'was_offline' => 'boolean'];
 
     protected static function booted(): void
     {
@@ -32,6 +32,17 @@ class Bill extends Model
     public function items(): HasMany
     {
         return $this->hasMany(BillItem::class)->orderBy('id');
+    }
+
+    public function offers(): HasMany
+    {
+        return $this->hasMany(BillOffer::class)->orderBy('id');
+    }
+
+    /** Gift cards that were sold with it. */
+    public function cards(): HasMany
+    {
+        return $this->hasMany(GiftCard::class)->orderBy('id');
     }
 
     public function tipLines(): HasMany
