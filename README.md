@@ -6,6 +6,7 @@ Cloud software for salons and beauty parlours in Bangladesh: booking board, walk
 - **App:** React and TypeScript in `ui/`, one page that also opens without internet. The phone app (Capacitor, `ui/android` and `ui/ios`) is built from the same source: [docs/app-bn.md](docs/app-bn.md) (Bangla).
 - **Accounts and packages:** geckox.net. There is no sign-in, registration or payment for a package here. See [docs/hub.md](docs/hub.md).
 - **Setting up a server:** [docs/deploy-bn.md](docs/deploy-bn.md) (Bangla).
+- **What is tested and what is not yet:** [docs/obostha-bn.md](docs/obostha-bn.md) (Bangla).
 
 ## Development
 
