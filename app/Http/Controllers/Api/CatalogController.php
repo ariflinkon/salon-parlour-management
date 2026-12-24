@@ -9,10 +9,8 @@ use App\Models\BridalPackage;
 use App\Models\Login;
 use App\Models\Member;
 use App\Models\Place;
-use App\Models\Product;
 use App\Models\Service;
 use App\Models\ServiceCategory;
-use App\Models\StockMove;
 use App\Services\Bridal;
 use App\Services\Setup;
 use App\Support\Audits;
@@ -24,7 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
-/** Services and prices, people, chairs and rooms, products. For the owner and the manager. */
+/** Services and prices, people, chairs and rooms. For the owner and the manager. */
 class CatalogController extends Controller
 {
     // ------------------------------------------------------------------ services
@@ -112,7 +110,7 @@ class CatalogController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    // ------------------------------------------------------------------ places and products
+    // ------------------------------------------------------------------ places
 
     public function savePlace(Request $request, ?Place $place = null): JsonResponse
     {
@@ -120,21 +118,6 @@ class CatalogController extends Controller
         $place?->exists ? $place->update($data) : $place = Place::create($data + ['branch_id' => Tenant::branch()->id, 'sort' => 1 + (int) Place::max('sort')]);
 
         return response()->json(['place' => $place->only('id', 'name', 'kind', 'is_active', 'sort')]);
-    }
-
-    public function saveProduct(Request $request, ?Product $product = null): JsonResponse
-    {
-        $data = $request->validate(['name' => 'required|string|max:120', 'barcode' => 'nullable|string|max:60', 'price' => 'required|integer|between:0,100000000', 'is_active' => 'required|boolean', 'stock' => 'nullable|integer|between:0,1000000']);
-        $row = array_diff_key($data, ['stock' => 1]);
-        $product = DB::transaction(function () use ($product, $row, $data): Product {
-            $new = ! $product?->exists;
-            $new ? $product = Product::create($row) : $product->update($row);
-            $new && ($data['stock'] ?? 0) > 0 && StockMove::create(['branch_id' => Tenant::branch()->id, 'product_id' => $product->id, 'qty' => 1000 * $data['stock'], 'kind' => 'in', 'note' => 'শুরুর স্টক', 'created_by' => Tenant::member()->id]);
-
-            return $product;
-        });
-
-        return response()->json(['id' => $product->id]);
     }
 
     // ------------------------------------------------------------------ home service and bridal packages
@@ -163,14 +146,5 @@ class CatalogController extends Controller
         $setup->services('artist');
 
         return response()->json(['ok' => true]);
-    }
-
-    /** Pieces that came in, or a correction after counting. */
-    public function stock(Request $request, Product $product): JsonResponse
-    {
-        $data = $request->validate(['qty' => 'required|integer|between:-100000,100000|not_in:0', 'note' => 'required_if:kind,adjust|nullable|string|max:190', 'kind' => 'required|in:in,adjust']);
-        StockMove::create(['branch_id' => Tenant::branch()->id, 'product_id' => $product->id, 'qty' => 1000 * $data['qty'], 'kind' => $data['kind'], 'note' => $data['note'] ?? null, 'created_by' => Tenant::member()->id]);
-
-        return response()->json(['stock' => (int) $product->moves()->sum('qty')]);
     }
 }

@@ -57,7 +57,7 @@ class RolesTest extends TestCase
     {
         $salon = $this->salon();
         $staff = $this->member($salon);
-        $open = ['leave', 'my/bookings/{booking}/status', 'join', 'pin', 'my/clock', 'my/leaves'];
+        $open = ['leave', 'my/bookings/{booking}/status', 'join', 'pin', 'my/clock', 'my/leaves', 'my/work/{item}/uses'];
         foreach (Route::getRoutes() as $route) {
             $path = substr($route->uri(), 4);
             foreach (array_diff($route->methods(), ['GET', 'HEAD']) as $method) {

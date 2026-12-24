@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\Refused;
 use App\Models\AdvanceMove;
 use App\Models\Bill;
+use App\Models\BillItem;
 use App\Models\Booking;
 use App\Models\Branch;
 use App\Models\BridalFile;
@@ -16,7 +17,6 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Refund;
 use App\Models\Service;
-use App\Models\StockMove;
 use App\Models\Token;
 use App\Support\Audits;
 use App\Support\Counter;
@@ -88,13 +88,15 @@ class Billing
                 'uuid' => $in['uuid'], 'branch_id' => $branch->id, 'number' => Counter::next('bill'), 'customer_id' => $customer?->id, 'booking_id' => $booking?->id, 'bridal_file_id' => $in['bridal_file_id'] ?? null, 'day' => $day, 'issued_at' => $at,
                 'list_total' => $list, 'subtotal' => $subtotal, 'discount' => $discount, 'discount_reason' => $in['discount_reason'] ?? null, 'tips' => $tip, 'total' => $total, 'was_offline' => (bool) ($in['offline'] ?? false), 'created_by' => $maker->id,
             ]);
+            $work = [];
             foreach ($lines as $line) {
                 $item = $bill->items()->create(['kind' => $line['kind'], 'service_id' => $line['service_id'], 'product_id' => $line['product_id'], 'name' => $line['name'], 'qty' => $line['qty'],
                     'list_price' => $line['list_price'], 'unit_price' => $line['unit_price'], 'discount' => $line['discount'], 'total' => $line['gross'] - $line['discount']]);
                 foreach ($line['staff'] as $one) {
                     $item->shares()->create($one);
                 }
-                $line['product_id'] && $this->stock($branch->id, $line['product_id'], -1000 * $line['qty'], 'sale', $bill);
+                $line['product_id'] && app(Stock::class)->take($line['product'], $branch->id, 1000 * $line['product']->pack * $line['qty'], 'sale', 'bill', $bill->id, $day);
+                $line['service_id'] && $work[] = [$item, $line['length'], $line['staff'][0]['member_id'] ?? null];
             }
             foreach ($tips as $one) {
                 $bill->tipLines()->create(['member_id' => Member::findOrFail($one['member_id'])->id, 'amount' => $one['amount']]);
@@ -102,10 +104,11 @@ class Billing
             $gross = collect($lines)->groupBy('kind')->map(fn ($of) => $of->sum('gross'));
             Journal::post($branch->id, $day, 'bill', $bill->id, [
                 'receivable' => $total + $tip, 'discounts' => $discount, 'service_income' => -($gross['service'] ?? 0), 'product_income' => -($gross['product'] ?? 0),
-                'other_income' => -($gross['travel'] ?? 0) - ($gross['fee'] ?? 0), 'tips_payable' => -$tip,
+                'other_income' => -($gross['travel'] ?? 0) - ($gross['fee'] ?? 0) - ($gross['rental'] ?? 0), 'tips_payable' => -$tip,
             ]);
             $this->receive($bill, $payments, $tip, $day);
             app(Commission::class)->issue($bill);
+            app(Materials::class)->forBill($bill, $work, $booking);
 
             if ($booking) {
                 $booking->status !== 'done' && in_array($booking->status, ['confirmed', 'serving'], true) && app(Bookings::class)->to($booking, 'done');
@@ -239,7 +242,7 @@ class Billing
                 }
                 $restock = $qty > 0 && ($line['restock'] ?? false);
                 Refund::create(['uuid' => $uuid, 'bill_id' => $bill->id, 'bill_item_id' => $item->id, 'qty' => $qty, 'amount' => $line['amount'], 'restocked' => $restock, 'reason' => $reason, 'day' => $day, 'created_by' => Tenant::member()->id]);
-                $restock && $this->stock($bill->branch_id, $item->product_id, 1000 * $qty, 'return', $bill);
+                $restock && $this->putBack($bill, $item, $qty, 'return', $day);
                 app(Commission::class)->refund($bill, $item, $item->total - (int) $before->sum('amount'), $line['amount'], $day);
                 $all += $line['amount'];
             }
@@ -278,9 +281,10 @@ class Billing
             Journal::post($bill->branch_id, $day, 'bill', $bill->id, $sums->map(fn ($sum): int => -(int) $sum)->all());
             foreach ($bill->items->whereNotNull('product_id') as $item) {
                 $qty = $item->qty - $bill->refunds->where('bill_item_id', $item->id)->where('restocked', true)->sum('qty');
-                $qty > 0 && $this->stock($bill->branch_id, $item->product_id, 1000 * $qty, 'void', $bill);
+                $qty > 0 && $this->putBack($bill, $item, $qty, 'void', $day);
             }
             app(Commission::class)->void($bill, $day);
+            app(Materials::class)->void($bill, $day);
             $bill->update(['status' => 'void', 'voided_by' => Tenant::member()->id, 'voided_at' => now(), 'void_reason' => $reason]);
             $bill->bridal_file_id && app(Bridal::class)->settle($bill->bridal_file_id);
             Audits::note('bill.void', "#{$bill->number}", ['total' => $bill->total, 'reason' => $reason]);
@@ -306,12 +310,15 @@ class Billing
                 $staff = $this->staff($item['staff'] ?? [], $people, $service->name);
                 $level = $people[$staff[0]['member_id']]->level;
                 $fixed = $n < $agreed ? $item['unit_price'] : $service->priceFor((string) ($item['length'] ?? ''), $level);
-                $line = ['kind' => 'service', 'service_id' => $service->id, 'product_id' => null, 'name' => $service->name];
+                $line = ['kind' => 'service', 'service_id' => $service->id, 'product_id' => null, 'name' => $service->name, 'length' => $item['length'] ?? null];
             } else {
                 $product = $products[$item['product_id'] ?? 0] ?? throw new Refused('GONE', 'পণ্যটি আর নেই।', 'That product is no longer there.');
+                if ($product->purpose === 'work') {
+                    throw new Refused('NOT_FOR_SALE', "\"{$product->name}\" শুধু কাজে ব্যবহারের পণ্য।", "\"{$product->name}\" is only for use at work.");
+                }
                 $staff = ($item['staff'] ?? []) === [] ? [] : $this->staff($item['staff'], $people, $product->name);
                 $fixed = $product->price;
-                $line = ['kind' => 'product', 'service_id' => null, 'product_id' => $product->id, 'name' => $product->name];
+                $line = ['kind' => 'product', 'service_id' => null, 'product_id' => $product->id, 'product' => $product, 'name' => $product->name];
             }
             $price = (int) ($item['unit_price'] ?? $fixed ?? throw new Refused('NO_PRICE', "\"{$line['name']}\"-এর দাম লিখুন।", "Enter a price for \"{$line['name']}\"."));
             $list += $qty * ($fixed ?? $price);
@@ -393,9 +400,10 @@ class Billing
         }
     }
 
-    private function stock(int $branch, int $product, int $qty, string $kind, Bill $bill): void
+    private function putBack(Bill $bill, BillItem $item, int $qty, string $kind, string $day): void
     {
-        StockMove::create(['branch_id' => $branch, 'product_id' => $product, 'qty' => $qty, 'kind' => $kind, 'ref_type' => 'bill', 'ref_id' => $bill->id, 'created_by' => Tenant::member()?->id]);
+        $product = Product::findOrFail($item->product_id);
+        app(Stock::class)->putBack($product, $bill->branch_id, 1000 * $product->pack * $qty, $kind, 'bill', $bill->id, $day);
     }
 
     private function mustStand(Bill $bill): void

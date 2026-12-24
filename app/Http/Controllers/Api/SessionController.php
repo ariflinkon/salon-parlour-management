@@ -15,8 +15,10 @@ use App\Models\Product;
 use App\Models\Salon;
 use App\Models\Service;
 use App\Models\ServiceCategory;
+use App\Models\StockMove;
 use App\Services\Doors;
 use App\Services\Hub;
+use App\Services\Stock;
 use App\Support\Defaults;
 use App\Support\Platform;
 use App\Support\Show;
@@ -96,7 +98,7 @@ class SessionController extends Controller
                 'bridal' => $salon->has('bridal'), 'bridal_files' => BridalFile::exists(), 'areas' => Area::orderBy('name')->get(['id', 'name', 'charge', 'travel_min', 'is_active']),
                 'packages' => BridalPackage::orderBy('id')->get(['id', 'name', 'items', 'note', 'is_active']),
                 'places' => Place::orderBy('sort')->orderBy('id')->get(['id', 'name', 'kind', 'is_active', 'sort']),
-                'products' => Product::withSum('moves as stock', 'qty')->orderBy('name')->get()->map(fn (Product $p): array => ['id' => $p->id, 'name' => $p->name, 'barcode' => $p->barcode, 'price' => $p->price, 'is_active' => $p->is_active, 'stock' => (int) $p->stock]),
+                'products' => $this->products(),
             ];
             isset($all['settings']['wallets']['qr']) && $all['settings']['wallets']['qr'] = url("media/{$salon->uuid}/{$all['settings']['wallets']['qr']}");
             // Only a salon that has an automatic channel hears that there are any.
@@ -110,6 +112,19 @@ class SessionController extends Controller
         }
 
         return response()->json($all);
+    }
+
+    /** What can be sold is counted in whole packs that nobody has opened and that have not expired. @return array<int, array<string, mixed>> */
+    private function products(): array
+    {
+        $all = Stock::all(Tenant::branch()->id);
+        $loose = StockMove::where('branch_id', Tenant::branch()->id)->whereNull('batch_id')->groupBy('product_id')->selectRaw('product_id, sum(qty) as qty')->pluck('qty', 'product_id');
+
+        return Product::orderBy('name')->get()->map(function (Product $p) use ($all, $loose): array {
+            [$old, $good] = ($all[$p->id] ?? collect())->whereNull('container')->partition(fn (array $s): bool => $s['until'] !== null && $s['until']->lt(today()));
+
+            return $p->only('id', 'name', 'barcode', 'price', 'is_active', 'purpose', 'unit', 'pack') + ['stock' => 1000 * (int) floor(((int) $good->sum('left') + min(0, (int) ($loose[$p->id] ?? 0))) / 1000 / $p->pack), 'expired' => $old->isNotEmpty()];
+        })->all();
     }
 
     /** A phone app keeps the key itself; a browser gets a cookie that scripts cannot read. @param array<string, mixed> $body */

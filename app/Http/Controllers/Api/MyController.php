@@ -12,10 +12,13 @@ use App\Models\CommissionLine;
 use App\Models\HomeVisit;
 use App\Models\Leave;
 use App\Models\PaySlip;
+use App\Models\Product;
+use App\Models\ProductUse;
 use App\Models\Roster;
 use App\Models\StaffPayment;
 use App\Services\Bookings;
 use App\Services\Duty;
+use App\Services\Materials;
 use App\Services\Payroll;
 use App\Services\Visits;
 use App\Support\Show;
@@ -23,6 +26,7 @@ use App\Support\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /** What a member of staff sees: their own work, with the first name of the customer and no number, no price, no list. */
 class MyController extends Controller
@@ -35,15 +39,44 @@ class MyController extends Controller
 
         $jobs = BridalCheck::with('file.events')->where('member_id', Tenant::member()->id)->whereNull('done_at')->whereHas('file', fn ($q) => $q->where('status', 'booked'))->get();
 
+        $uses = ProductUse::whereIn('booking_item_id', $rows->modelKeys())->get()->groupBy('booking_item_id');
+        $goods = Product::where('is_active', true)->where('purpose', '!=', 'sale')->orderBy('name')->get(['id', 'name', 'unit']);
+
         $mark = Attendance::where('member_id', Tenant::member()->id)->whereDate('day', today())->first();
 
-        return response()->json(['clock' => ['may' => $this->mayClock($request), 'in' => $mark?->in_at?->format('H:i'), 'out' => $mark?->out_at?->format('H:i')], 'day' => $day->format('Y-m-d'), 'help' => Tenant::salon()->setting('home_contact'),
+        return response()->json(['goods' => $goods, 'clock' => ['may' => $this->mayClock($request), 'in' => $mark?->in_at?->format('H:i'), 'out' => $mark?->out_at?->format('H:i')], 'day' => $day->format('Y-m-d'), 'help' => Tenant::salon()->setting('home_contact'),
             'jobs' => $jobs->map(fn (BridalCheck $c): array => ['id' => $c->id, 'text' => $c->text, 'day' => $c->file->events->first(fn ($e) => $e->starts_at->gte(today()))?->starts_at->format('Y-m-d')])->all(), 'items' => $rows->map(fn (BookingItem $i): array => [
                 'id' => $i->id, 'booking_id' => $i->booking_id, 'service' => $i->name, 'length' => $i->length, 'place' => $i->place?->name, 'starts_at' => $i->starts_at->format('Y-m-d\TH:i'), 'ends_at' => $i->endsAt()->format('Y-m-d\TH:i'),
                 'work_min' => $i->work_min, 'wait_min' => $i->wait_min, 'finish_min' => $i->finish_min, 'status' => $i->booking->status, 'version' => $i->booking->version, 'note' => self::withoutNumbers($i->booking->note), 'customer' => self::shortName($i->booking->customer?->name),
                 'for_whom' => self::withoutNumbers($i->bridal?->for_whom), 'event' => $i->booking->event ? ['kind' => $i->booking->event->kind, 'ready_at' => $i->booking->event->ready_at?->format('Y-m-d\TH:i'), 'photos' => $i->booking->event->file->photos->where('kind', 'idea')->pluck('uuid')->values()] : null,
-                'visit' => $this->visit($i->booking),
+                'visit' => $this->visit($i->booking), 'uses' => $this->materials($i, $uses[$i->id] ?? null),
             ])->all()]);
+    }
+
+    /** What the recipe says for this work and what they wrote down, without what it cost. @return list<array<string, mixed>> */
+    private function materials(BookingItem $item, ?Collection $written): array
+    {
+        $rows = Materials::planned($item->service_id, $item->length)->map(fn (int $qty, int $product): array => ['product_id' => $product, 'planned' => $qty, 'used' => null, 'reason' => null]);
+        foreach ($written ?? [] as $use) {
+            $rows[$use->product_id] = ['product_id' => $use->product_id, 'planned' => $use->planned, 'used' => $use->by_recipe ? null : $use->used, 'reason' => $use->reason];
+        }
+
+        return $rows->values()->all();
+    }
+
+    /** "I took so much of it." */
+    public function uses(Request $request, BookingItem $item, Materials $materials): JsonResponse
+    {
+        if ($item->member_id !== Tenant::member()->id) {
+            throw new Refused('NOT_FOUND', 'পাওয়া যায়নি।', 'Not found.', 404);
+        }
+        $data = $request->validate(StockController::USES + ['rows.*.product_id' => ['required', 'integer', self::own('products')]]);
+        if (! in_array($item->booking->status, ['confirmed', 'serving', 'done'], true) || $item->starts_at->lt(now()->subDays(2)) || $item->starts_at->isAfter(today()->endOfDay())) {
+            throw new Refused('NOT_NOW', 'আজকের বা গতকালের কাজের জন্য লেখা যায়।', 'Only for the work of today or yesterday.');
+        }
+        $materials->forWork($item, $data['rows']);
+
+        return response()->json(['ok' => true]);
     }
 
     /** Where to go. The address is told from the day before to the day after, not months ahead and not for ever. @return array<string, mixed>|null */

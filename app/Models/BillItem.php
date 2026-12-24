@@ -25,6 +25,11 @@ class BillItem extends Model
         return $this->hasMany(Redo::class)->orderBy('id');
     }
 
+    public function uses(): HasMany
+    {
+        return $this->hasMany(ProductUse::class)->orderBy('id');
+    }
+
     public function bill(): BelongsTo
     {
         return $this->belongsTo(Bill::class);

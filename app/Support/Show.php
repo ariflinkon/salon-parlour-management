@@ -20,7 +20,7 @@ use App\Services\Quality;
 /** What the app is told about each thing. A phone number leaves only through customer(), which staff never reach. */
 class Show
 {
-    private const TIME = 'Y-m-d\TH:i';
+    public const TIME = 'Y-m-d\TH:i';
 
     /** @return array<string, mixed>|null */
     public static function customer(?Customer $customer): ?array
@@ -115,6 +115,7 @@ class Show
             'booking_id' => $bill->booking_id, 'discount_reason' => $bill->discount_reason, 'void_reason' => $bill->void_reason, 'voided_at' => $bill->voided_at?->format(self::TIME), 'made_by' => $bill->maker?->name,
             'items' => $bill->items->map(fn (BillItem $i): array => ['id' => $i->id, 'kind' => $i->kind, 'name' => $i->name, 'qty' => $i->qty, 'unit_price' => $i->unit_price, 'discount' => $i->discount, 'total' => $i->total,
                 'refunded' => (int) $bill->refunds->where('bill_item_id', $i->id)->sum('amount'), 'staff' => $i->shares->map(fn ($s): array => ['member_id' => $s->member_id, 'name' => $s->member->name, 'share' => $s->share])->all(),
+                'service_id' => $i->service_id, 'uses' => $i->uses->map(fn ($u): array => ['product_id' => $u->product_id, 'name' => $u->product->name, 'unit' => $u->product->unit, 'planned' => $u->planned, 'used' => $u->used, 'reason' => $u->reason, 'by_recipe' => $u->by_recipe] + (Tenant::member()?->hasRole('owner', 'manager') ? ['cost' => $u->cost] : []))->all(),
                 'redos' => $i->redos->map(fn ($r): array => ['day' => $r->day->format('Y-m-d'), 'by' => $r->member->name, 'reason' => $r->reason])->all()])->all(),
             'can_rate' => Quality::open($bill), 'rating' => $bill->rating?->rated_at ? ['at' => $bill->rating->rated_at->format(self::TIME), 'source' => $bill->rating->source, 'comment' => $bill->rating->comment, 'stars' => $bill->rating->items->pluck('stars', 'bill_item_id')] : null,
             'tip_lines' => $bill->tipLines->map(fn ($t): array => ['member_id' => $t->member_id, 'name' => $t->member->name, 'amount' => $t->amount])->all(),

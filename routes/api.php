@@ -7,14 +7,18 @@ use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DutyController;
 use App\Http\Controllers\Api\MyController;
+use App\Http\Controllers\Api\PaperController;
 use App\Http\Controllers\Api\PayController;
 use App\Http\Controllers\Api\PhotoController;
 use App\Http\Controllers\Api\PublicController;
 use App\Http\Controllers\Api\QualityController;
 use App\Http\Controllers\Api\QueueController;
+use App\Http\Controllers\Api\RentalController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\ShareController;
+use App\Http\Controllers\Api\StockController;
+use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\VisitController;
 use Illuminate\Support\Facades\Route;
 
@@ -44,6 +48,7 @@ Route::middleware('signed-in')->group(function (): void {
     Route::post('my/bookings/{booking}/status', [MyController::class, 'status']);
     Route::post('my/visits/{visit}', [MyController::class, 'check']);
     Route::post('my/jobs/{check}', [MyController::class, 'job']);
+    Route::post('my/work/{item}/uses', [MyController::class, 'uses']);
     Route::get('my/pay', [MyController::class, 'pay']);
     Route::post('my/clock', [MyController::class, 'clock']);
     Route::get('my/leaves', [MyController::class, 'leaves']);
@@ -113,6 +118,17 @@ Route::middleware('signed-in')->group(function (): void {
             Route::post('{visit}/check', 'check');
             Route::post('{visit}/kit', 'kit');
         });
+        Route::post('bill-items/{item}/uses', [StockController::class, 'uses']);
+        Route::controller(RentalController::class)->group(function (): void {
+            Route::get('rental-items', 'items');
+            Route::get('rentals', 'index');
+            Route::post('rentals', 'store');
+            Route::get('rentals/{rental}', 'show');
+            Route::put('rentals/{rental}', 'change');
+            Route::post('rentals/{rental}/out', 'out');
+            Route::post('rentals/{rental}/back', 'back');
+            Route::post('rentals/{rental}/cancel', 'cancel');
+        });
         Route::post('bills/{bill}/rating-link', [QualityController::class, 'ask']);
         Route::post('bills/{bill}/rating', [QualityController::class, 'rate']);
         Route::post('share', [ShareController::class, 'count']);
@@ -133,15 +149,54 @@ Route::middleware('signed-in')->group(function (): void {
             Route::post('members/sort', 'sortMembers');
             Route::post('places', 'savePlace');
             Route::put('places/{place}', 'savePlace');
-            Route::post('products', 'saveProduct');
-            Route::put('products/{product}', 'saveProduct');
-            Route::post('products/{product}/stock', 'stock');
             Route::post('areas', 'saveArea');
             Route::put('areas/{area}', 'saveArea');
             Route::post('packages', 'savePackage');
             Route::put('packages/{package}', 'savePackage');
             Route::post('bridal-services', 'bridalServices');
         });
+    });
+
+    // -------------------------------------------------------------- the shelf, suppliers and papers
+    Route::middleware('role:owner,manager')->group(function (): void {
+        Route::controller(StockController::class)->group(function (): void {
+            Route::post('products', 'save');
+            Route::put('products/{product}', 'save');
+            Route::get('stock', 'index');
+            Route::get('stock/recipes', 'recipes');
+            Route::get('stock/used', 'used');
+            Route::get('stock/{product}', 'show');
+            Route::post('stock/{product}/add', 'add');
+            Route::post('stock/{product}/count', 'count');
+            Route::put('batches/{batch}', 'batch');
+            Route::post('batches/{batch}/open', 'open');
+            Route::post('batches/{batch}/out', 'out');
+            Route::post('containers/{container}/finish', 'finish');
+            Route::put('services/{service}/recipe', 'recipe');
+        });
+        Route::controller(SupplierController::class)->group(function (): void {
+            Route::get('suppliers', 'index');
+            Route::post('suppliers', 'save');
+            Route::get('suppliers/{supplier}', 'show');
+            Route::put('suppliers/{supplier}', 'save');
+            Route::post('suppliers/{supplier}/pay', 'pay');
+            Route::post('supplier-payments/{payment}/undo', 'undo');
+            Route::get('purchases', 'purchases');
+            Route::post('purchases', 'buy');
+            Route::get('purchases/{purchase}', 'purchase');
+            Route::post('purchases/{purchase}/void', 'void');
+        });
+        Route::controller(PaperController::class)->group(function (): void {
+            Route::post('purchases/{purchase}/receipt', 'receipt');
+            Route::get('papers', 'index');
+            Route::post('papers', 'save');
+            Route::post('papers/{paper}', 'save');                 // not PUT: PHP reads files only from a POST
+            Route::delete('papers/{paper}', 'destroy');
+            Route::get('papers/{paper:uuid}/picture', 'picture');
+            Route::get('inspection', 'inspection');
+        });
+        Route::post('rental-items', [RentalController::class, 'saveItem']);
+        Route::put('rental-items/{item}', [RentalController::class, 'saveItem']);
     });
 
     Route::middleware('role:owner,manager')->group(function (): void {

@@ -44,7 +44,7 @@ class SettingsController extends Controller
             'online_note' => 'sometimes|nullable|string|max:500', 'deposit' => 'sometimes|integer|between:0,10000000', 'step' => 'sometimes|in:5,10,15,20,30,60', 'wallets' => 'sometimes|array:bkash,nagad', 'wallets.*' => 'nullable|string|max:20',
             'bridal_per_day' => 'sometimes|nullable|integer|between:1,50', 'bridal_advance' => 'sometimes|integer|between:0,10000', 'quote_days' => 'sometimes|integer|between:1,90', 'bridal_terms' => 'sometimes|array:cancel,change,refund', 'bridal_terms.*' => 'required|string|max:1000',
             'bridal_checks' => 'sometimes|array|max:30', 'bridal_checks.*' => 'required|string|max:160', 'home_kit' => 'sometimes|array|max:30', 'home_kit.*' => 'required|string|max:80', 'home_contact' => 'sometimes|array:name,phone', 'home_contact.name' => 'nullable|string|max:80', 'home_contact.phone' => 'nullable|string|max:20',
-            'commission_on' => 'sometimes|in:net,gross', 'clock' => 'sometimes|in:counter,any,off', 'manager_pay' => 'sometimes|boolean',
+            'commission_on' => 'sometimes|in:net,gross', 'clock' => 'sometimes|in:counter,any,off', 'manager_pay' => 'sometimes|boolean', 'overuse' => 'sometimes|integer|between:0,10000', 'expiry_days' => 'sometimes|integer|between:1,365',
         ]);
         $salon = Tenant::salon();
         if (filled($data['home_contact']['phone'] ?? null)) {

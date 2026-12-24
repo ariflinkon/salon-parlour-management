@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Http\Middleware\Pays;
 use App\Models\Bill;
 use App\Models\BillItem;
 use App\Models\Booking;
@@ -32,6 +33,8 @@ class DaySheet
             'new_due' => $ledger['receivable'] ?? 0, 'advance_change' => -($ledger['advances'] ?? 0),
             'bills' => $bills->where('status', 'issued')->count(), 'voids' => $bills->where('status', 'void')->count(),
             'bookings' => Booking::where('branch_id', $branch)->whereDate('day', $day)->groupBy('status')->selectRaw('status, count(*) as n')->pluck('n', 'status'),
+            // Money that has nothing to do with a bill: deposits for things on rent, and for the owner and the manager suppliers and wages.
+            'more' => LedgerLine::where('branch_id', $branch)->whereDate('day', $day)->whereIn('account', Journal::MONEY)->whereIn('ref_type', $people ? ['rental', 'supplier', ...(Pays::may() ? ['slip', 'staff'] : [])] : ['rental'])->groupBy('ref_type', 'account')->selectRaw('ref_type as kind, account as method, sum(amount) as amount')->toBase()->get()->map(fn ($r): array => ['kind' => $r->kind, 'method' => $r->method, 'amount' => (int) $r->amount])->filter(fn (array $r): bool => $r['amount'] !== 0)->values(),
             'tokens' => Token::where('branch_id', $branch)->whereDate('day', $day)->count(),
         ];
         $sheet['income']['net'] = $sheet['income']['service'] + $sheet['income']['product'] + $sheet['income']['other'] - $sheet['income']['discount'] - $sheet['income']['refund'];

@@ -25,7 +25,7 @@ class Photo extends Model
     public static function checkRoom(): void
     {
         $most = Tenant::salon()->allows('storage_gb');
-        if ($most !== null && self::sum('bytes') >= $most * 1024 ** 3) {
+        if ($most !== null && self::sum('bytes') + Paper::sum('bytes') >= $most * 1024 ** 3) {
             throw new Refused('STORAGE_FULL', 'প্যাকেজের ছবি রাখার জায়গা শেষ। পুরোনো ছবি মুছুন অথবা প্যাকেজ বাড়ান।', 'The picture storage of your package is full. Delete old pictures or upgrade.', 403);
         }
     }

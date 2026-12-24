@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\AppendOnly;
 use App\Models\Concerns\BelongsToSalon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StockMove extends Model
 {
@@ -14,5 +15,10 @@ class StockMove extends Model
 
     protected $guarded = ['id', 'salon_id'];
 
-    protected $casts = ['qty' => 'integer'];
+    protected $casts = ['qty' => 'integer', 'cost' => 'integer'];
+
+    public function maker(): BelongsTo
+    {
+        return $this->belongsTo(Member::class, 'created_by');
+    }
 }

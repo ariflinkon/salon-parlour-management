@@ -33,6 +33,8 @@ class Defaults
         'commission_on' => 'net',                                   // net: of what is left after the discount; gross: before it
         'clock' => 'counter',                                       // where staff say that they came: counter, any (also on their own phone) or off
         'manager_pay' => false,                                     // whether a manager sees and settles the wages
+        'overuse' => 2000,                                          // of 10,000: so much more than the recipe needs a reason
+        'expiry_days' => 30,                                        // so long before it expires a batch is pointed out
         'step' => 15,                                               // minutes between the times offered
     ];
 
