@@ -1,0 +1,79 @@
+{
+  "_HoursEdit-jtdf2LT0.js": {
+    "file": "assets/HoursEdit-jtdf2LT0.js",
+    "name": "HoursEdit",
+    "imports": [
+      "src/main.tsx"
+    ]
+  },
+  "node_modules/@fontsource-variable/anek-bangla/files/anek-bangla-bengali-standard-normal.woff2": {
+    "file": "assets/anek-bangla-bengali-standard-normal-Biruuqlk.woff2",
+    "src": "node_modules/@fontsource-variable/anek-bangla/files/anek-bangla-bengali-standard-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/anek-bangla/files/anek-bangla-latin-ext-standard-normal.woff2": {
+    "file": "assets/anek-bangla-latin-ext-standard-normal-ChubEj21.woff2",
+    "src": "node_modules/@fontsource-variable/anek-bangla/files/anek-bangla-latin-ext-standard-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/anek-bangla/files/anek-bangla-latin-standard-normal.woff2": {
+    "file": "assets/anek-bangla-latin-standard-normal-Dp0OGqPc.woff2",
+    "src": "node_modules/@fontsource-variable/anek-bangla/files/anek-bangla-latin-standard-normal.woff2"
+  },
+  "src/main.tsx": {
+    "file": "assets/main-BXXZUyG8.js",
+    "name": "main",
+    "src": "src/main.tsx",
+    "isEntry": true,
+    "dynamicImports": [
+      "src/public/BookPage.tsx",
+      "src/public/Tv.tsx",
+      "src/pages/Setup.tsx",
+      "src/pages/SettingsPage.tsx"
+    ],
+    "css": [
+      "assets/main-BtYIDsgj.css"
+    ],
+    "assets": [
+      "assets/anek-bangla-bengali-standard-normal-Biruuqlk.woff2",
+      "assets/anek-bangla-latin-ext-standard-normal-ChubEj21.woff2",
+      "assets/anek-bangla-latin-standard-normal-Dp0OGqPc.woff2"
+    ]
+  },
+  "src/pages/SettingsPage.tsx": {
+    "file": "assets/SettingsPage-CDFqWjlq.js",
+    "name": "SettingsPage",
+    "src": "src/pages/SettingsPage.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx",
+      "_HoursEdit-jtdf2LT0.js"
+    ]
+  },
+  "src/pages/Setup.tsx": {
+    "file": "assets/Setup-DDpNKCGs.js",
+    "name": "Setup",
+    "src": "src/pages/Setup.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx",
+      "_HoursEdit-jtdf2LT0.js"
+    ]
+  },
+  "src/public/BookPage.tsx": {
+    "file": "assets/BookPage-D6G2ZHz2.js",
+    "name": "BookPage",
+    "src": "src/public/BookPage.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
+    ]
+  },
+  "src/public/Tv.tsx": {
+    "file": "assets/Tv-BhS1xczi.js",
+    "name": "Tv",
+    "src": "src/public/Tv.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "src/main.tsx"
+    ]
+  }
+}

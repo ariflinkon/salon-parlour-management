@@ -1,0 +1,109 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { lazy, StrictMode, Suspense, useEffect } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import './index.css'
+import { ApiError, BASE, PATH, whenSignedOut } from './lib/api'
+import { BootProvider, isBoss, isDesk, isOwner, Sync, useBootQuery, useLang } from './lib/boot'
+import { forget } from './lib/offline'
+import type { Boot } from './lib/types'
+import Board from './pages/Board'
+import BookingForm from './pages/BookingForm'
+import BillNew from './pages/BillNew'
+import { Bills, BillView, OutboxBill } from './pages/Bills'
+import { CustomerPage, Customers } from './pages/Customers'
+import DayPage from './pages/DayPage'
+import Door, { Join } from './pages/Door'
+import { Outbox, Reminders, Requests, Waitlist } from './pages/Lists'
+import MyDay from './pages/MyDay'
+import Queue from './pages/Queue'
+import { BrandContext, useBrand, useBrandColours } from './parts/brand'
+import { Shell } from './parts/Shell'
+import { Failed, Loading, ToastProvider } from './parts/ui'
+
+// Customers load only their own pages, and the counter does not wait for the pages of the owner.
+const BookPage = lazy(() => import('./public/BookPage'))
+const AskPage = lazy(() => import('./public/BookPage').then((m) => ({ default: m.AskPage })))
+const Tv = lazy(() => import('./public/Tv'))
+const Services = lazy(() => import('./pages/Setup').then((m) => ({ default: m.Services })))
+const People = lazy(() => import('./pages/Setup').then((m) => ({ default: m.People })))
+const Places = lazy(() => import('./pages/Setup').then((m) => ({ default: m.Places })))
+const Products = lazy(() => import('./pages/Setup').then((m) => ({ default: m.Products })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+
+// "always": without internet a question is asked too, and answered from what was kept.
+const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'always', retry: 1, staleTime: 5_000 }, mutations: { networkMode: 'always' } } })
+
+function Salon() {
+  const boot = useBootQuery()
+  useEffect(() => whenSignedOut(() => { void forget(); client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'boot' && q.queryKey[0] !== 'door' }); void client.resetQueries({ queryKey: ['boot'] }) }), [])
+  if (boot.error instanceof ApiError && boot.error.status === 401) return <Door />
+  if (!boot.data) return boot.error ? <Failed error={boot.error} again={() => boot.refetch()} /> : <Loading />
+  return <Inside boot={boot.data} />
+}
+function Inside({ boot }: { boot: Boot }) {
+  useBrandColours(boot.brand)
+  return (
+    <BootProvider value={boot}>
+      <BrandContext value={boot.brand}>
+        <Title />
+        <Sync boot={boot}>
+          <Shell>
+            <Suspense fallback={<Loading />}>
+              {isDesk(boot) ? (
+                <Routes>
+                  <Route index element={<Board />} />
+                  <Route path="bookings/new" element={<BookingForm />} />
+                  <Route path="bookings/:id/edit" element={<BookingForm />} />
+                  <Route path="queue" element={<Queue />} />
+                  <Route path="requests" element={<Requests />} />
+                  <Route path="reminders" element={<Reminders />} />
+                  <Route path="waitlist" element={<Waitlist />} />
+                  <Route path="outbox" element={<Outbox />} />
+                  <Route path="outbox/:id" element={<OutboxBill />} />
+                  <Route path="bills" element={<Bills />} />
+                  <Route path="bills/new" element={<BillNew />} />
+                  <Route path="bills/:id" element={<BillView />} />
+                  <Route path="day" element={<DayPage />} />
+                  <Route path="customers" element={<Customers />} />
+                  <Route path="customers/:id" element={<CustomerPage />} />
+                  {isBoss(boot) && <><Route path="services" element={<Services />} /><Route path="people" element={<People />} /><Route path="places" element={<Places />} /><Route path="products" element={<Products />} /></>}
+                  {isOwner(boot) && <Route path="settings" element={<SettingsPage />} />}
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              ) : <Routes><Route index element={<MyDay />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>}
+            </Suspense>
+          </Shell>
+        </Sync>
+      </BrandContext>
+    </BootProvider>
+  )
+}
+function Title() {
+  const { name } = useBrand()
+  useEffect(() => { document.title = name }, [name])
+  return null
+}
+
+function App() {
+  const lang = useLang()
+  useEffect(() => { document.documentElement.lang = lang }, [lang])
+  return (
+    // A new language draws everything anew: the words are chosen while drawing.
+    <ToastProvider key={lang}>
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route path="b/:slug" element={<BookPage />} />
+          <Route path="b/:slug/:code" element={<AskPage />} />
+          <Route path="tv/:key" element={<Tv />} />
+          <Route path="join/:code" element={<Join />} />
+          <Route path="*" element={<Salon />} />
+        </Routes>
+      </Suspense>
+    </ToastProvider>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={client}><BrowserRouter basename={PATH || '/'}><App /></BrowserRouter></QueryClientProvider></StrictMode>)
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register(`${BASE}/sw.js`).catch(() => {})

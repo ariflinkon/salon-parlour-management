@@ -92,6 +92,7 @@ class SessionController extends Controller
                 'places' => Place::orderBy('sort')->orderBy('id')->get(['id', 'name', 'kind', 'is_active', 'sort']),
                 'products' => Product::withSum('moves as stock', 'qty')->orderBy('name')->get()->map(fn (Product $p): array => ['id' => $p->id, 'name' => $p->name, 'barcode' => $p->barcode, 'price' => $p->price, 'is_active' => $p->is_active, 'stock' => (int) $p->stock]),
             ];
+            isset($all['settings']['wallets']['qr']) && $all['settings']['wallets']['qr'] = url("media/{$salon->uuid}/{$all['settings']['wallets']['qr']}");
             // Only a salon that has an automatic channel hears that there are any.
             $auto = array_values(array_diff(array_keys($allowed), ['share']));
             $auto && $all['auto'] = $auto;

@@ -37,7 +37,7 @@ export default function Board() {
       <Bar title={tr('বুকিং বোর্ড', 'Booking board')} />
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-white px-4 py-2 desk:px-7">
         <Button small icon={ChevronLeft} aria-label={tr('আগের দিন', 'Day before')} onClick={() => setDay(addDays(day, -1))} />
-        <label className="relative flex min-h-9 min-w-44 items-center justify-center rounded border border-rule bg-white px-3 font-semibold hover:border-brand">
+        <label className="relative flex min-h-9 min-w-44 items-center justify-center rounded border border-rule bg-white px-3 max-sm:min-w-36 max-sm:grow max-sm:px-2 font-semibold hover:border-brand">
           {dayLabel(day)}
           <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} onClick={(e) => e.currentTarget.showPicker?.()} aria-label={tr('দিন বাছুন', 'Choose the day')} className="absolute inset-0 cursor-pointer opacity-0" />
         </label>
@@ -45,7 +45,7 @@ export default function Board() {
         {day !== today() && <Button small look="quiet" onClick={() => setDay(today())}>{tr('আজ', 'Today')}</Button>}
         <div className="ml-auto flex items-center gap-4">
           <Legend />
-          <Choice small label={tr('বোর্ড সাজান', 'Arrange the board')} value={by} onChange={setBy} options={[{ value: 'member', label: <span className="flex items-center gap-1.5"><UsersRound size={16} aria-hidden />{tr('স্টাফ', 'Staff')}</span> }, { value: 'place', label: <span className="flex items-center gap-1.5"><Armchair size={16} aria-hidden />{tr('চেয়ার', 'Chairs')}</span> }]} />
+          <Choice small label={tr('বোর্ড সাজান', 'Arrange the board')} value={by} onChange={setBy} options={[{ value: 'member', label: <span className="flex items-center gap-1.5"><UsersRound size={16} aria-hidden /><span className="max-sm:sr-only">{tr('স্টাফ', 'Staff')}</span></span> }, { value: 'place', label: <span className="flex items-center gap-1.5"><Armchair size={16} aria-hidden /><span className="max-sm:sr-only">{tr('চেয়ার', 'Chairs')}</span></span> }]} />
         </div>
       </div>
       {data && 'stale' in data && <p className="flex items-center gap-2 bg-wait-wash px-4 py-1.5 text-sm text-wait desk:px-7"><CloudOff size={16} aria-hidden />{tr('ইন্টারনেট নেই। শেষবার যা দেখা গিয়েছিল তা দেখাচ্ছে।', 'There is no internet. This is how it was seen last.')}</p>}
@@ -186,7 +186,7 @@ function Grid({ data, by, onOpen }: { data: Day; by: 'member' | 'place'; onOpen:
     <>
       {!data.open && <p className="bg-wait-wash px-4 py-1.5 text-sm font-medium text-wait desk:px-7">{tr('এই দিন পার্লার বন্ধ।', 'The salon is closed on this day.')}</p>}
       {queued.length > 0 && <ul className="border-b border-line bg-wait-wash px-4 py-1.5 text-sm text-wait desk:px-7">{queued.map((w) => <li key={w.uuid}><strong>{tr('অপেক্ষমাণ', 'Waiting')}:</strong> {clock(String(w.show.start))}, {String(w.show.name)} ({(w.show.services as string[]).join(', ')}){w.problem && ` · ${tr(w.problem.bn, w.problem.en)}`}</li>)}</ul>}
-      <div ref={box} className="scroll-thin relative h-[calc(100dvh-8rem)] overflow-auto overscroll-contain bg-white max-desk:h-[calc(100dvh-14rem)]">
+      <div ref={box} className="scroll-thin relative h-[calc(100dvh-8rem)] overflow-auto overscroll-contain bg-white max-desk:h-[calc(100dvh-12.2rem)]">
         <div className="grid min-w-full" style={{ gridTemplateColumns: `56px repeat(${columns.length}, minmax(clamp(124px, 15vw, 172px), 1fr))` }}>
           <div className="sticky top-0 left-0 z-20 border-r border-b border-rule bg-ground" />
           {columns.map((c) => (
@@ -218,7 +218,7 @@ function Grid({ data, by, onOpen }: { data: Day; by: 'member' | 'place'; onOpen:
                   return <Card key={item.id} item={item} booking={booking} top={(s - from) * PX} whole={c.kind === 'place'} inside={inside} faded={drag?.item.id === item.id && drag.moved} onPress={(e) => press(e, item, booking)} onOpen={() => { if (!dropped.current) onOpen(booking.id) }} under={c.kind === 'place' ? boot.members.find((m) => m.id === item.member_id)?.name : placeOf(boot, item.place_id)?.name} />
                 })}
                 {ghost && ghost.column === c.id && <div className="pointer-events-none absolute inset-x-0.5 z-20 border-2 border-brand bg-wash/90 px-2 py-0.5 text-sm font-semibold text-brand" style={{ top: (ghost.start - from) * PX, height: Math.max(26, total(ghost.item) * PX) }}>{shortClock(ghost.start)} – {shortClock(ghost.start + total(ghost.item))}</div>}
-                {isToday && now >= from && now <= to && <div className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-accent" style={{ top: (now - from) * PX }} />}
+                {isToday && now >= from && now <= to && <div className="pointer-events-none absolute inset-x-0 z-[1] border-t-2 border-accent" style={{ top: (now - from) * PX }} />}
               </div>
             )
           })}
@@ -249,7 +249,7 @@ function Card({ item, booking, top, whole, inside, faded, onPress, onOpen, under
   const part = cx('absolute inset-x-0 border-l-4 text-left', LOOK[tone], booking.status === 'requested' && 'border border-l-4 border-dashed')
   return (
     <div className={cx('pointer-events-none absolute right-0.5', inside ? 'left-[24%] z-[3]' : 'left-0.5 z-[2]', faded && 'opacity-35')} style={{ top, height }}>
-      <button type="button" aria-label={label} onPointerDown={onPress} onClick={onOpen} onContextMenu={(e) => e.preventDefault()} className={cx(part, 'pointer-events-auto top-0 cursor-grab overflow-hidden px-1.5 py-0.5 select-none hover:brightness-97')} style={{ height: first - 1.5 }}>{text}</button>
+      <button type="button" aria-label={label} onPointerDown={onPress} onClick={onOpen} onContextMenu={(e) => e.preventDefault()} className={cx(part, 'pointer-events-auto top-0 flex cursor-grab flex-col justify-start overflow-hidden px-1.5 py-0.5 select-none hover:brightness-97')} style={{ height: first - 1.5 }}>{text}</button>
       {split && <>
         <div className={cx(part, 'hatch border-l-4 border-dotted bg-white/60')} style={{ top: first, height: item.wait_min * PX - 1 }}><span className="narrow block px-1.5 text-xs">{item.wait_min >= 20 && tr('অপেক্ষা', 'Setting')}</span></div>
         {item.finish_min > 0 && <button type="button" tabIndex={-1} onClick={onOpen} className={cx(part, 'pointer-events-auto overflow-hidden px-1.5')} style={{ top: first + item.wait_min * PX, height: item.finish_min * PX - 1.5 }}><span className="narrow block truncate text-xs leading-tight font-semibold text-ink">{booking.customer?.name}</span></button>}

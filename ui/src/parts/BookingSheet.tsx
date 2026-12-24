@@ -56,7 +56,7 @@ export function BookingSheet({ id, seed, onClose }: { id: number; seed?: Booking
           <li key={i.id} className="flex justify-between gap-3 px-4 py-2.5">
             <div className="leading-snug"><p className="font-semibold">{i.name}{i.length && <span className="font-normal text-soft"> ({lengthWord(i.length)})</span>}</p>
               <p className="text-sm text-soft">{[clock(i.starts_at), minutes(i.work_min + i.wait_min + i.finish_min), memberOf(boot, i.member_id)?.name ?? tr('স্টাফ ঠিক হয়নি', 'No staff yet'), placeOf(boot, i.place_id)?.name].filter(Boolean).join(' · ')}</p></div>
-            {i.price !== null && <span className="font-medium">{taka(i.price)}</span>}
+            {i.price !== null && <span className="shrink-0 whitespace-nowrap font-medium">{taka(i.price)}</span>}
           </li>
         ))}
       </ul>

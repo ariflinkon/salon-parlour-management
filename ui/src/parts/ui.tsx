@@ -21,7 +21,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> { look?: k
 export function Button({ look = 'line', small, icon: Icon, busy, className, children, disabled, ...rest }: ButtonProps) {
   return (
     <button type="button" {...rest} disabled={disabled || busy} aria-busy={busy || undefined}
-      className={cx('inline-flex shrink-0 items-center justify-center gap-2 rounded border font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50', small ? 'min-h-9 px-3 text-sm' : 'min-h-11 px-4', !children && (small ? 'w-9 px-0' : 'w-11 px-0'), LOOKS[look], className)}>
+      className={cx('inline-flex shrink-0 items-center justify-center gap-2 rounded border font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50', small ? 'min-h-9 text-sm' : 'min-h-11', children ? (small ? 'px-3' : 'px-4') : small ? 'w-9' : 'w-11', LOOKS[look], className)}>
       {Icon && <Icon size={small ? 17 : 19} strokeWidth={1.9} aria-hidden />}
       {children}
     </button>

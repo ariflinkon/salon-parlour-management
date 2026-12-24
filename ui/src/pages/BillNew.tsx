@@ -12,7 +12,7 @@ import type { Bill, Booking, Customer, Length, Member, Method, Product, Service,
 import { LENGTHS, lengthWord, METHODS, methodWord } from '../lib/words'
 import { NOBODY, personBody, personError, personOf, PersonPick, ServicePick, type Person } from '../parts/pick'
 import { Bar, Body } from '../parts/Shell'
-import { Button, Choice, cx, Field, Input, Loaded, Money, Part, Row, Rows, Select, useToast, useWork, Whole } from '../parts/ui'
+import { Button, Choice, cx, Input, Loaded, Money, Part, Row, Rows, Select, useToast, useWork, Whole } from '../parts/ui'
 
 export default function BillNew() {
   const [query] = useSearchParams()
@@ -106,7 +106,7 @@ function Counter({ booking, token }: { booking?: Booking; token?: Token }) {
     <>
       <Bar title={booking ? tr('বুকিংয়ের বিল', 'Bill of a booking') : tr('নতুন বিল', 'New bill')} back="/bills" />
       <Body>
-        <div className="grid gap-x-9 desk:grid-cols-[1fr_390px]">
+        <div className="grid gap-x-9 desk:grid-cols-[minmax(0,1fr)_390px]">
           <div>
             <Part title={tr('সার্ভিস ও পণ্য', 'Services and products')} extra={booking && <span className="text-sm text-soft">{clock(booking.starts_at)}</span>}>
               {lines.length > 0 && <ul className="mb-3 divide-y divide-line border-y border-rule bg-white">{lines.map((l) => <LineRow key={l.key} line={l} set={(c) => set(l.key, c)} reprice={(c) => set(l.key, reprice(l, c))} drop={() => setLines((old) => old.filter((x) => x.key !== l.key))} />)}</ul>}
@@ -178,7 +178,7 @@ function LineRow({ line: l, set, reprice, drop }: { line: Line; set: (c: Partial
         {service && byLength(service) && <Select aria-label={tr('চুলের দৈর্ঘ্য', 'Hair length')} className="w-auto!" value={l.length} onChange={(e) => reprice({ length: e.target.value as Length | '' })}><option value="">{tr('চুলের দৈর্ঘ্য', 'Hair length')}</option>{LENGTHS.map((x) => <option key={x} value={x}>{lengthWord(x)}</option>)}</Select>}
         {(l.staff.length ? l.staff : [{ member_id: 0, share: 10000 }]).map((s, n) => (
           <div key={n} className="flex items-center gap-1">
-            <Select aria-label={tr('কে করেছেন', 'Who did it')} className={cx('w-auto! max-w-48', l.service_id && !s.member_id && 'border-wait!')} value={s.member_id || ''} onChange={(e) => people(+e.target.value ? [...l.staff.filter((_, x) => x < n).map((x) => x.member_id), +e.target.value, ...l.staff.filter((_, x) => x > n).map((x) => x.member_id)] : l.staff.filter((_, x) => x !== n).map((x) => x.member_id))}>
+            <Select aria-label={tr('কে করেছেন', 'Who did it')} className={cx('w-auto! max-w-48', !!l.service_id && !s.member_id && 'border-wait!')} value={s.member_id || ''} onChange={(e) => people(+e.target.value ? [...l.staff.filter((_, x) => x < n).map((x) => x.member_id), +e.target.value, ...l.staff.filter((_, x) => x > n).map((x) => x.member_id)] : l.staff.filter((_, x) => x !== n).map((x) => x.member_id))}>
               <option value="">{l.product_id ? tr('কে বিক্রি করলেন', 'Who sold it') : tr('কে করেছেন', 'Who did it')}</option>{free(s.member_id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </Select>
             {l.staff.length > 1 && <><Whole aria-label={tr('ভাগ, শতকরা', 'Share in percent')} className="w-16!" value={Math.round(s.share / 100)} onChange={(v) => set({ staff: l.staff.map((x, i) => (i === n ? { ...x, share: Math.min(100, v ?? 0) * 100 } : l.staff.length === 2 ? { ...x, share: 10000 - Math.min(100, v ?? 0) * 100 } : x)) })} /><span className="text-sm">%</span></>}
