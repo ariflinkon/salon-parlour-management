@@ -103,7 +103,7 @@ class ClubTest extends TestCase
         $this->bill(['customer_id' => $other, 'items' => [$this->work($facial, ['pass_item_id' => $item])]])->assertStatus(409)->assertJsonPath('error.code', 'PASS');
         $this->bill(['customer_id' => $who, 'items' => [$this->work($cut, ['pass_item_id' => $item])]])->assertStatus(409);
         $this->bill(['customer_id' => $who, 'discount' => 1000, 'items' => [$this->work($facial, ['pass_item_id' => $item])]])->assertStatus(422)->assertJsonPath('error.code', 'DISCOUNT');
-        $this->bill(['sell' => [['plan_id' => 1]]])->assertStatus(422)->assertJsonPath('error.code', 'WHO');
+        $this->bill(['sell' => [['plan_id' => Tenant::for($this->salon, fn () => Pass::first()->plan_id)]]])->assertStatus(422)->assertJsonPath('error.code', 'WHO');
 
         $this->on(Carbon::parse(self::NOW)->addDays(180));
         $this->bill(['customer_id' => $who, 'items' => [$this->work($facial, ['pass_item_id' => $item])]])->assertStatus(409);

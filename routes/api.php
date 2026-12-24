@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\BillController;
 use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\BridalController;
@@ -116,6 +117,9 @@ Route::middleware('signed-in')->group(function (): void {
             Route::get('gift-card', 'find');
         });
         Route::get('comeback', [ComebackController::class, 'index']);
+        Route::get('cash', [AccountController::class, 'cash']);
+        Route::post('cash/close', [AccountController::class, 'close']);
+        Route::post('expenses', [AccountController::class, 'spend']);
         Route::post('comeback', [ComebackController::class, 'asked']);
         Route::controller(BridalController::class)->prefix('bridal')->group(function (): void {
             Route::get('/', 'index');
@@ -244,6 +248,18 @@ Route::middleware('signed-in')->group(function (): void {
             Route::post('leaves/{leave}', 'decide');
             Route::put('{member}', 'mark');
         });
+        Route::controller(AccountController::class)->group(function (): void {
+            Route::post('transfers', 'transfer');
+            Route::get('expenses', 'expenses');
+            Route::post('expenses/{expense}/undo', 'undoExpense');
+            Route::post('expense-kinds', 'saveKind');
+            Route::put('expense-kinds/{kind}', 'saveKind');
+            Route::post('expense-plans', 'savePlan');
+            Route::put('expense-plans/{plan}', 'savePlan');
+            Route::get('cheques', 'cheques');
+            Route::post('cheques', 'addCheque');
+            Route::post('cheques/{cheque}', 'chequeDone');
+        });
         Route::get('quality', [QualityController::class, 'report']);
         Route::post('bill-items/{item}/redo', [QualityController::class, 'redo']);
     });
@@ -265,6 +281,21 @@ Route::middleware('signed-in')->group(function (): void {
         Route::post('{member}/advance', 'advance');
         Route::post('{member}/tips', 'tips');
         Route::post('{member}/slip', 'approve');
+    });
+
+    // The profit shows what wages cost, so it is for whoever may see the wages.
+    Route::middleware('pays')->controller(AccountController::class)->group(function (): void {
+        Route::get('profit', 'profit');
+        Route::get('profit/by', 'by');
+    });
+    Route::middleware('role:owner')->controller(AccountController::class)->group(function (): void {
+        Route::get('partners', 'partners');
+        Route::post('partners', 'savePartner');
+        Route::put('partners/{partner}', 'savePartner');
+        Route::post('partners/{partner}/money', 'partnerMoney');
+        Route::post('partner-moves/{move}/undo', 'undoPartner');
+        Route::post('profit-shares', 'share');
+        Route::post('profit-shares/{share}/undo', 'unshare');
     });
 
     // -------------------------------------------------------------- owner

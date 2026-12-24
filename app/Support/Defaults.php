@@ -43,6 +43,10 @@ class Defaults
         'step' => 15,                                               // minutes between the times offered
     ];
 
+    /** What a salon usually pays for: Bangla and English. */
+    public const EXPENSES = [['দোকান ভাড়া', 'Rent'], ['বিদ্যুৎ বিল', 'Electricity'], ['পানি ও গ্যাস', 'Water and gas'], ['ইন্টারনেট ও ফোন', 'Internet and phone'], ['চা-নাস্তা', 'Tea and snacks'], ['পরিষ্কার ও লন্ড্রি', 'Cleaning and laundry'],
+        ['মেরামত', 'Repairs'], ['প্রচার', 'Advertising'], ['যাতায়াত', 'Transport'], ['লাইসেন্স ও সরকারি ফি', 'Licences and fees'], ['অন্যান্য', 'Other']];
+
     /** @return array<int, array{from: int, to: int}> 10 in the morning to 9 in the evening, every day */
     public static function hours(): array
     {

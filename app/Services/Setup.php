@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Branch;
+use App\Models\ExpenseKind;
 use App\Models\Member;
 use App\Models\Place;
 use App\Models\Salon;
@@ -27,6 +28,9 @@ class Setup
                 Member::create(['branch_id' => $branch->id, 'hub_user_id' => $owner['id'], 'name' => $owner['name'], 'role' => 'owner', 'level' => 'expert', 'takes_bookings' => $kind === 'artist']);
                 foreach (Defaults::places($kind) as $n => [$place, $type]) {
                     Place::create(['branch_id' => $branch->id, 'name' => $place, 'kind' => $type, 'sort' => $n]);
+                }
+                foreach (Defaults::EXPENSES as $n => [$bn, $en]) {
+                    ExpenseKind::create(['name' => $bn, 'name_en' => $en, 'sort' => $n]);
                 }
                 $this->services($kind);
             });
