@@ -20,7 +20,7 @@ class ShareController extends Controller
     /** Counts that the share button was used. The WhatsApp of the salon sends the message itself. */
     public function count(Request $request): JsonResponse
     {
-        $event = $request->validate(['event' => 'required|in:confirm,reminder,receipt,due,quote,instalment'])['event'];
+        $event = $request->validate(['event' => 'required|in:confirm,reminder,receipt,due,quote,instalment,rate'])['event'];
         isset(Platform::allowed(Tenant::salon())['share']) || throw new Refused('NOT_FOUND', 'পাওয়া যায়নি।', 'Not found.', 404);
         Message::create(['id' => (string) Str::uuid(), 'channel' => 'share', 'event' => $event, 'address' => '', 'body' => '', 'state' => 'sent', 'month' => now()->format('Y-m')]);
 

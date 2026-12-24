@@ -5,9 +5,12 @@ use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\BridalController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CustomerController;
+use App\Http\Controllers\Api\DutyController;
 use App\Http\Controllers\Api\MyController;
+use App\Http\Controllers\Api\PayController;
 use App\Http\Controllers\Api\PhotoController;
 use App\Http\Controllers\Api\PublicController;
+use App\Http\Controllers\Api\QualityController;
 use App\Http\Controllers\Api\QueueController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\SettingsController;
@@ -24,6 +27,8 @@ Route::post('pin', [SessionController::class, 'pin'])->middleware('throttle:20,1
 Route::controller(PublicController::class)->prefix('public')->group(function (): void {
     Route::get('q/{code}', 'quote')->where('code', '[a-z0-9]{20}')->middleware('throttle:60,1');
     Route::post('q/{code}/accept', 'accept')->where('code', '[a-z0-9]{20}')->middleware('throttle:10,10');
+    Route::get('r/{code}', 'rating')->where('code', '[a-z0-9]{20}')->middleware('throttle:60,1');
+    Route::post('r/{code}', 'rate')->where('code', '[a-z0-9]{20}')->middleware('throttle:10,10');
     Route::get('tv/{key}', 'tv')->where('key', '[A-Za-z0-9]{32}')->middleware('throttle:60,1');
     Route::get('{slug}', 'salon')->middleware('throttle:60,1');
     Route::get('{slug}/times', 'times')->middleware('throttle:60,1');
@@ -39,6 +44,11 @@ Route::middleware('signed-in')->group(function (): void {
     Route::post('my/bookings/{booking}/status', [MyController::class, 'status']);
     Route::post('my/visits/{visit}', [MyController::class, 'check']);
     Route::post('my/jobs/{check}', [MyController::class, 'job']);
+    Route::get('my/pay', [MyController::class, 'pay']);
+    Route::post('my/clock', [MyController::class, 'clock']);
+    Route::get('my/leaves', [MyController::class, 'leaves']);
+    Route::post('my/leaves', [MyController::class, 'askLeave']);
+    Route::delete('my/leaves/{leave}', [MyController::class, 'dropLeave']);
     Route::get('photos/{photo:uuid}', [PhotoController::class, 'show']);
 
     // -------------------------------------------------------------- the counter
@@ -103,6 +113,8 @@ Route::middleware('signed-in')->group(function (): void {
             Route::post('{visit}/check', 'check');
             Route::post('{visit}/kit', 'kit');
         });
+        Route::post('bills/{bill}/rating-link', [QualityController::class, 'ask']);
+        Route::post('bills/{bill}/rating', [QualityController::class, 'rate']);
         Route::post('share', [ShareController::class, 'count']);
         Route::post('messages', [ShareController::class, 'send']);
     });
@@ -130,6 +142,43 @@ Route::middleware('signed-in')->group(function (): void {
             Route::put('packages/{package}', 'savePackage');
             Route::post('bridal-services', 'bridalServices');
         });
+    });
+
+    Route::middleware('role:owner,manager')->group(function (): void {
+        Route::controller(DutyController::class)->prefix('duty')->group(function (): void {
+            Route::get('/', 'day');
+            Route::get('month', 'month');
+            Route::get('week', 'week');
+            Route::post('present', 'allPresent');
+            Route::post('roster', 'roster');
+            Route::post('shifts', 'saveShift');
+            Route::put('shifts/{shift}', 'saveShift');
+            Route::get('leaves', 'leaves');
+            Route::post('leaves', 'addLeave');
+            Route::post('leaves/{leave}', 'decide');
+            Route::put('{member}', 'mark');
+        });
+        Route::get('quality', [QualityController::class, 'report']);
+        Route::post('bill-items/{item}/redo', [QualityController::class, 'redo']);
+    });
+
+    // -------------------------------------------------------------- wages: the owner, and a manager who may
+    Route::middleware('pays')->prefix('pay')->controller(PayController::class)->group(function (): void {
+        Route::get('/', 'index');
+        Route::get('rules', 'rules');
+        Route::post('rates', 'rate');
+        Route::post('targets', 'targets');
+        Route::post('bonus', 'bonus');
+        Route::post('slips/{slip}/pay', 'pay');
+        Route::post('slips/{slip}/void', 'void');
+        Route::post('entries/{entry}/undo', 'undoEntry');
+        Route::post('payments/{payment}/undo', 'undoPayment');
+        Route::get('{member}', 'show');
+        Route::post('{member}/terms', 'terms');
+        Route::post('{member}/entries', 'entry');
+        Route::post('{member}/advance', 'advance');
+        Route::post('{member}/tips', 'tips');
+        Route::post('{member}/slip', 'approve');
     });
 
     // -------------------------------------------------------------- owner

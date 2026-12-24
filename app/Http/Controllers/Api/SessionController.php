@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Exceptions\Refused;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\Pays;
 use App\Models\Area;
 use App\Models\BridalFile;
 use App\Models\BridalPackage;
@@ -78,7 +79,7 @@ class SessionController extends Controller
         [$salon, $member] = [Tenant::salon(), Tenant::member()];
         $desk = $member->hasRole('owner', 'manager', 'reception');
         $all = [
-            'me' => ['id' => $member->id, 'name' => $member->name, 'role' => $member->role, 'by_pin' => $request->attributes->get('login')->device_id !== null],
+            'me' => ['id' => $member->id, 'name' => $member->name, 'role' => $member->role, 'by_pin' => $request->attributes->get('login')->device_id !== null, 'pays' => Pays::may()],
             'brand' => Platform::brand(),
             'salon' => ['name' => $salon->name, 'kind' => $salon->kind, 'phone' => $salon->phone, 'address' => $salon->address, 'logo' => $salon->logoUrl(), 'demo' => $salon->is_demo],
             'running' => $salon->isRunning(),

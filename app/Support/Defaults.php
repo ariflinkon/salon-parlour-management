@@ -30,6 +30,9 @@ class Defaults
         'bridal_checks' => ['ট্রায়ালের ছবি ও পছন্দ মিলিয়ে দেখা', 'গয়না ও ওড়নার পিন গুছিয়ে রাখা', 'মেকআপ কিট ও ব্রাশ পরিষ্কার', 'আগের দিন কনেকে ফোন করা', 'শাড়ি বা লেহেঙ্গা আয়রন করা আছে কি না জানা'],
         'home_kit' => ['মেকআপ কিট', 'ব্রাশ সেট', 'হেয়ার ড্রায়ার ও আয়রন', 'রিং লাইট', 'এক্সটেনশন কর্ড', 'তোয়ালে ও কেপ'],
         'home_contact' => ['name' => null, 'phone' => null],        // whom staff call when something happens at a home
+        'commission_on' => 'net',                                   // net: of what is left after the discount; gross: before it
+        'clock' => 'counter',                                       // where staff say that they came: counter, any (also on their own phone) or off
+        'manager_pay' => false,                                     // whether a manager sees and settles the wages
         'step' => 15,                                               // minutes between the times offered
     ];
 

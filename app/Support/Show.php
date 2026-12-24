@@ -8,10 +8,14 @@ use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Customer;
 use App\Models\HomeVisit;
+use App\Models\Leave;
 use App\Models\Member;
+use App\Models\PaySlip;
 use App\Models\Service;
+use App\Models\StaffPayment;
 use App\Models\Token;
 use App\Models\VisitCheck;
+use App\Services\Quality;
 
 /** What the app is told about each thing. A phone number leaves only through customer(), which staff never reach. */
 class Show
@@ -84,6 +88,24 @@ class Show
     }
 
     /** @return array<string, mixed> */
+    public static function slip(PaySlip $slip): array
+    {
+        return $slip->only('id', 'number', 'month', 'facts', 'net', ...array_keys(PaySlip::PARTS)) + ['made_at' => $slip->created_at->format(self::TIME), 'due' => $slip->due(), 'payments' => $slip->payments->map(self::staffPayment(...))->all()];
+    }
+
+    /** @return array<string, mixed> */
+    public static function staffPayment(StaffPayment $p): array
+    {
+        return $p->only('id', 'kind', 'method', 'amount', 'trx', 'note', 'undoes') + ['day' => $p->day->format('Y-m-d')];
+    }
+
+    /** @return array<string, mixed> */
+    public static function leave(Leave $leave): array
+    {
+        return $leave->only('id', 'kind', 'is_paid', 'status', 'reason') + ['from_day' => $leave->from_day->format('Y-m-d'), 'to_day' => $leave->to_day->format('Y-m-d')];
+    }
+
+    /** @return array<string, mixed> */
     public static function bill(Bill $bill, bool $whole = true): array
     {
         $head = ['id' => $bill->id, 'uuid' => $bill->uuid, 'bridal_file_id' => $bill->bridal_file_id, 'number' => $bill->number, 'status' => $bill->status, 'issued_at' => $bill->issued_at->format(self::TIME), 'customer' => self::customer($bill->customer), 'subtotal' => $bill->subtotal, 'discount' => $bill->discount,
@@ -92,7 +114,9 @@ class Show
         return $whole ? $head + [
             'booking_id' => $bill->booking_id, 'discount_reason' => $bill->discount_reason, 'void_reason' => $bill->void_reason, 'voided_at' => $bill->voided_at?->format(self::TIME), 'made_by' => $bill->maker?->name,
             'items' => $bill->items->map(fn (BillItem $i): array => ['id' => $i->id, 'kind' => $i->kind, 'name' => $i->name, 'qty' => $i->qty, 'unit_price' => $i->unit_price, 'discount' => $i->discount, 'total' => $i->total,
-                'refunded' => (int) $bill->refunds->where('bill_item_id', $i->id)->sum('amount'), 'staff' => $i->shares->map(fn ($s): array => ['member_id' => $s->member_id, 'name' => $s->member->name, 'share' => $s->share])->all()])->all(),
+                'refunded' => (int) $bill->refunds->where('bill_item_id', $i->id)->sum('amount'), 'staff' => $i->shares->map(fn ($s): array => ['member_id' => $s->member_id, 'name' => $s->member->name, 'share' => $s->share])->all(),
+                'redos' => $i->redos->map(fn ($r): array => ['day' => $r->day->format('Y-m-d'), 'by' => $r->member->name, 'reason' => $r->reason])->all()])->all(),
+            'can_rate' => Quality::open($bill), 'rating' => $bill->rating?->rated_at ? ['at' => $bill->rating->rated_at->format(self::TIME), 'source' => $bill->rating->source, 'comment' => $bill->rating->comment, 'stars' => $bill->rating->items->pluck('stars', 'bill_item_id')] : null,
             'tip_lines' => $bill->tipLines->map(fn ($t): array => ['member_id' => $t->member_id, 'name' => $t->member->name, 'amount' => $t->amount])->all(),
             'payments' => $bill->payments->map(fn ($p): array => ['id' => $p->id, 'kind' => $p->kind, 'method' => $p->method, 'amount' => $p->amount, 'trx' => $p->trx, 'at' => $p->created_at->format(self::TIME)])->all(),
         ] : $head;

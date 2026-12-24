@@ -105,6 +105,7 @@ class Billing
                 'other_income' => -($gross['travel'] ?? 0) - ($gross['fee'] ?? 0), 'tips_payable' => -$tip,
             ]);
             $this->receive($bill, $payments, $tip, $day);
+            app(Commission::class)->issue($bill);
 
             if ($booking) {
                 $booking->status !== 'done' && in_array($booking->status, ['confirmed', 'serving'], true) && app(Bookings::class)->to($booking, 'done');
@@ -239,6 +240,7 @@ class Billing
                 $restock = $qty > 0 && ($line['restock'] ?? false);
                 Refund::create(['uuid' => $uuid, 'bill_id' => $bill->id, 'bill_item_id' => $item->id, 'qty' => $qty, 'amount' => $line['amount'], 'restocked' => $restock, 'reason' => $reason, 'day' => $day, 'created_by' => Tenant::member()->id]);
                 $restock && $this->stock($bill->branch_id, $item->product_id, 1000 * $qty, 'return', $bill);
+                app(Commission::class)->refund($bill, $item, $item->total - (int) $before->sum('amount'), $line['amount'], $day);
                 $all += $line['amount'];
             }
             if ($all <= 0) {
@@ -278,6 +280,7 @@ class Billing
                 $qty = $item->qty - $bill->refunds->where('bill_item_id', $item->id)->where('restocked', true)->sum('qty');
                 $qty > 0 && $this->stock($bill->branch_id, $item->product_id, 1000 * $qty, 'void', $bill);
             }
+            app(Commission::class)->void($bill, $day);
             $bill->update(['status' => 'void', 'voided_by' => Tenant::member()->id, 'voided_at' => now(), 'void_reason' => $reason]);
             $bill->bridal_file_id && app(Bridal::class)->settle($bill->bridal_file_id);
             Audits::note('bill.void', "#{$bill->number}", ['total' => $bill->total, 'reason' => $reason]);

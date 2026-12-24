@@ -4,12 +4,21 @@ namespace App\Http\Controllers\Api;
 
 use App\Exceptions\Refused;
 use App\Http\Controllers\Controller;
+use App\Models\Attendance;
 use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\BridalCheck;
+use App\Models\CommissionLine;
 use App\Models\HomeVisit;
+use App\Models\Leave;
+use App\Models\PaySlip;
+use App\Models\Roster;
+use App\Models\StaffPayment;
 use App\Services\Bookings;
+use App\Services\Duty;
+use App\Services\Payroll;
 use App\Services\Visits;
+use App\Support\Show;
 use App\Support\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,7 +35,9 @@ class MyController extends Controller
 
         $jobs = BridalCheck::with('file.events')->where('member_id', Tenant::member()->id)->whereNull('done_at')->whereHas('file', fn ($q) => $q->where('status', 'booked'))->get();
 
-        return response()->json(['day' => $day->format('Y-m-d'), 'help' => Tenant::salon()->setting('home_contact'),
+        $mark = Attendance::where('member_id', Tenant::member()->id)->whereDate('day', today())->first();
+
+        return response()->json(['clock' => ['may' => $this->mayClock($request), 'in' => $mark?->in_at?->format('H:i'), 'out' => $mark?->out_at?->format('H:i')], 'day' => $day->format('Y-m-d'), 'help' => Tenant::salon()->setting('home_contact'),
             'jobs' => $jobs->map(fn (BridalCheck $c): array => ['id' => $c->id, 'text' => $c->text, 'day' => $c->file->events->first(fn ($e) => $e->starts_at->gte(today()))?->starts_at->format('Y-m-d')])->all(), 'items' => $rows->map(fn (BookingItem $i): array => [
                 'id' => $i->id, 'booking_id' => $i->booking_id, 'service' => $i->name, 'length' => $i->length, 'place' => $i->place?->name, 'starts_at' => $i->starts_at->format('Y-m-d\TH:i'), 'ends_at' => $i->endsAt()->format('Y-m-d\TH:i'),
                 'work_min' => $i->work_min, 'wait_min' => $i->wait_min, 'finish_min' => $i->finish_min, 'status' => $i->booking->status, 'version' => $i->booking->version, 'note' => self::withoutNumbers($i->booking->note), 'customer' => self::shortName($i->booking->customer?->name),
@@ -66,6 +77,88 @@ class MyController extends Controller
             throw new Refused('NOT_FOUND', 'পাওয়া যায়নি।', 'Not found.', 404);
         }
         $check->update(['done_at' => now(), 'done_by' => Tenant::member()->id]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    // ------------------------------------------------------------------ their own hours, leave and money
+
+    public const LEAVE = ['from_day' => 'required|date_format:Y-m-d|after_or_equal:-60 days', 'to_day' => 'required|date_format:Y-m-d|after_or_equal:from_day|before:+400 days', 'kind' => 'required|in:casual,sick,festival,other', 'reason' => 'nullable|string|max:200'];
+
+    /** "I am here", "I am leaving". By default only on the device at the counter, so nobody does it from home. */
+    public function clock(Request $request, Duty $duty): JsonResponse
+    {
+        $data = $request->validate(['kind' => 'required|in:in,out']);
+        if (! $this->mayClock($request)) {
+            throw new Refused('NOT_HERE', 'হাজিরা কাউন্টারের ডিভাইস থেকে দিতে হবে।', 'Attendance is given on the device at the counter.', 403);
+        }
+        $duty->clock(Tenant::member(), $data['kind']);
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function mayClock(Request $request): bool
+    {
+        $device = $request->attributes->get('login')->device;
+
+        return Tenant::member()->role !== 'owner' && match (Tenant::salon()->setting('clock')) {
+            'any' => true, 'counter' => $device !== null && $device->member_id === null, default => false,
+        };
+    }
+
+    /** What they earned in a month and what they had in advance. The work is named, not the customer and not the price. */
+    public function pay(Request $request, Payroll $payroll): JsonResponse
+    {
+        $me = Tenant::member();
+        $month = $request->validate(['month' => 'nullable|date_format:Y-m'])['month'] ?? now()->format('Y-m');
+        [$start, $end] = Payroll::month($month);
+        $lines = CommissionLine::with('item')->where('member_id', $me->id)->where('amount', '!=', 0)->whereDate('day', '>=', $start)->whereDate('day', '<=', $end)->orderByDesc('day')->orderByDesc('id')->get();
+        $slip = PaySlip::with('payments')->where(['member_id' => $me->id, 'month' => $month])->where('live', true)->first();
+        $figure = $slip ? null : $payroll->figure($me, $month);
+        $target = ($slip ?? (object) $figure)->facts['target'];
+        $paper = $slip ? Show::slip($slip) : null;
+        unset($paper['facts']['sales'], $paper['facts']['target']);
+
+        return response()->json([
+            'month' => $month, 'commission' => (int) $lines->sum('amount'), 'lines' => $lines->map(fn (CommissionLine $l): array => ['id' => $l->id, 'day' => $l->day->format('Y-m-d'), 'name' => $l->item->name, 'kind' => $l->kind, 'amount' => $l->amount])->all(),
+            // How far to the next step, in percent: the sum of the sales would tell what customers pay.
+            'target' => $target['reached'] === null && $target['next'] === null ? null : ['amount' => $target['amount'], 'reached' => $target['reached'], 'next' => $target['next'], 'percent' => $target['next'] ? min(99, max(0, intdiv(100 * ($slip ?? (object) $figure)->facts['sales'], max(1, $target['next'])))) : 100],
+            'tips' => $payroll->tips($me), 'owed' => $payroll->owed($me), 'salary' => $figure['salary'] ?? null, 'slip' => $paper,
+            'advances' => StaffPayment::where('member_id', $me->id)->where('kind', 'advance')->orderByDesc('id')->limit(30)->get()->map(fn (StaffPayment $p): array => ['id' => $p->id, 'day' => $p->day->format('Y-m-d'), 'method' => $p->method, 'amount' => $p->amount])->all(),
+            'slips' => PaySlip::with('payments')->where('member_id', $me->id)->where('live', true)->orderByDesc('month')->limit(24)->get()->map(fn (PaySlip $s): array => ['month' => $s->month, 'net' => $s->net, 'due' => $s->due()])->all(),
+        ]);
+    }
+
+    /** Their own days: when to come in the next two weeks, and the leave they asked for. */
+    public function leaves(): JsonResponse
+    {
+        $me = Tenant::member();
+        $rosters = Roster::where('member_id', $me->id)->whereDate('day', '>=', today())->get()->keyBy(fn (Roster $r) => $r->day->format('Y-m-d'));
+        $all = Leave::where('member_id', $me->id)->where('status', '!=', 'dropped')->orderByDesc('from_day')->limit(40)->get();
+
+        return response()->json(['leaves' => $all->map(Show::leave(...))->all(), 'days' => collect(range(0, 13))->map(function (int $n) use ($me, $rosters, $all): array {
+            $day = today()->addDays($n);
+
+            return ['day' => $day->format('Y-m-d'), 'hours' => Duty::hours($me, $me->branch, $day, $rosters[$day->format('Y-m-d')] ?? null), 'leave' => $all->contains(fn (Leave $l) => $l->status === 'approved' && $l->from_day->lte($day) && $l->to_day->gte($day))];
+        })->all()]);
+    }
+
+    public function askLeave(Request $request): JsonResponse
+    {
+        $data = $request->validate(self::LEAVE);
+        if (Duty::overlaps(Tenant::member()->id, $data['from_day'], $data['to_day'])) {
+            throw new Refused('HAVE_ONE', 'এই দিনগুলোর ছুটি আগেই চাওয়া হয়েছে।', 'Leave for these days was already asked for.', 409);
+        }
+
+        return response()->json(['leave' => Show::leave(Leave::create($data + ['member_id' => Tenant::member()->id, 'status' => 'asked', 'is_paid' => true]))], 201);
+    }
+
+    public function dropLeave(Leave $leave): JsonResponse
+    {
+        if ($leave->member_id !== Tenant::member()->id || $leave->status !== 'asked') {
+            throw new Refused('NOT_FOUND', 'পাওয়া যায়নি।', 'Not found.', 404);
+        }
+        $leave->update(['status' => 'dropped']);
 
         return response()->json(['ok' => true]);
     }

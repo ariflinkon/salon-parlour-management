@@ -11,6 +11,7 @@ use App\Models\BridalFile;
 use App\Models\Customer;
 use App\Models\Deposit;
 use App\Models\Member;
+use App\Models\Rating;
 use App\Models\Salon;
 use App\Models\Service;
 use App\Models\ServiceCategory;
@@ -18,6 +19,7 @@ use App\Models\Token;
 use App\Services\Bookings;
 use App\Services\Bridal;
 use App\Services\Planner;
+use App\Services\Quality;
 use App\Services\Queue;
 use App\Support\Phone;
 use App\Support\Platform;
@@ -156,6 +158,34 @@ class PublicController extends Controller
         $bridal->accept($file, $data['name'], 'online');
 
         return response()->json(['ok' => true], 201);
+    }
+
+    public const STARS = ['stars' => 'required|array|min:1|max:30', 'stars.*' => 'integer|between:1,5', 'comment' => 'nullable|string|max:600'];
+
+    /** How was it? For whoever has the link of a bill. The work and who did it, and nothing about money. */
+    public function rating(string $code): JsonResponse
+    {
+        $rating = $this->ratingOf($code);
+        $salon = Tenant::salon();
+
+        return response()->json(['brand' => Platform::brand(), 'salon' => ['name' => $salon->name, 'phone' => $salon->phone, 'address' => $salon->address, 'logo' => $salon->logoUrl()], 'day' => $rating->bill->day->format('Y-m-d'), 'done' => $rating->rated_at !== null, 'open' => Quality::open($rating->bill),
+            'items' => $rating->bill->items->where('kind', 'service')->map(fn ($i): array => ['id' => $i->id, 'name' => $i->name, 'staff' => $i->shares->pluck('member.name')->all()])->values()]);
+    }
+
+    public function rate(Request $request, string $code, Quality $quality): JsonResponse
+    {
+        $data = $request->validate(self::STARS);
+        $quality->rate($this->ratingOf($code), $data['stars'], $data['comment'] ?? null, 'online');
+
+        return response()->json(['ok' => true], 201);
+    }
+
+    private function ratingOf(string $code): Rating
+    {
+        $rating = Rating::withoutGlobalScopes()->where('code', $code)->firstOrFail();
+        Tenant::use(Salon::findOrFail($rating->salon_id));
+
+        return $rating->load('bill.items.shares.member');
     }
 
     private function file(string $code): BridalFile

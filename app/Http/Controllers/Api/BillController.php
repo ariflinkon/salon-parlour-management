@@ -86,6 +86,6 @@ class BillController extends Controller
 
     private function one(Bill $bill, int $status = 200): JsonResponse
     {
-        return response()->json(['bill' => Show::bill($bill->load('customer', 'items.shares.member', 'tipLines.member', 'payments', 'refunds', 'maker')) + ['advance' => $bill->customer?->advance($bill->bridal_file_id) ?? 0]], $status);
+        return response()->json(['bill' => Show::bill($bill->load('customer', 'items.shares.member', 'items.redos.member', 'rating.items', 'tipLines.member', 'payments', 'refunds', 'maker')) + ['advance' => $bill->customer?->advance($bill->bridal_file_id) ?? 0]], $status);
     }
 }

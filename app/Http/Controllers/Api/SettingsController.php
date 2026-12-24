@@ -44,6 +44,7 @@ class SettingsController extends Controller
             'online_note' => 'sometimes|nullable|string|max:500', 'deposit' => 'sometimes|integer|between:0,10000000', 'step' => 'sometimes|in:5,10,15,20,30,60', 'wallets' => 'sometimes|array:bkash,nagad', 'wallets.*' => 'nullable|string|max:20',
             'bridal_per_day' => 'sometimes|nullable|integer|between:1,50', 'bridal_advance' => 'sometimes|integer|between:0,10000', 'quote_days' => 'sometimes|integer|between:1,90', 'bridal_terms' => 'sometimes|array:cancel,change,refund', 'bridal_terms.*' => 'required|string|max:1000',
             'bridal_checks' => 'sometimes|array|max:30', 'bridal_checks.*' => 'required|string|max:160', 'home_kit' => 'sometimes|array|max:30', 'home_kit.*' => 'required|string|max:80', 'home_contact' => 'sometimes|array:name,phone', 'home_contact.name' => 'nullable|string|max:80', 'home_contact.phone' => 'nullable|string|max:20',
+            'commission_on' => 'sometimes|in:net,gross', 'clock' => 'sometimes|in:counter,any,off', 'manager_pay' => 'sometimes|boolean',
         ]);
         $salon = Tenant::salon();
         if (filled($data['home_contact']['phone'] ?? null)) {
@@ -56,6 +57,9 @@ class SettingsController extends Controller
             // Money of customers goes to these numbers, so a change is written down.
             Audits::note('settings.wallets', null, $data['wallets']);
             $data['wallets'] += $salon->setting('wallets') + Defaults::SETTINGS['wallets'];
+        }
+        foreach (['commission_on', 'manager_pay'] as $key) {
+            isset($data[$key]) && $data[$key] !== $salon->setting($key) && Audits::note("settings.$key", null, ['to' => $data[$key]]);
         }
         $salon->update(['settings' => $data + $salon->settings]);
 

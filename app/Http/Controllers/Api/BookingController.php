@@ -9,12 +9,14 @@ use App\Models\Bill;
 use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Deposit;
+use App\Models\Roster;
 use App\Models\Service;
 use App\Models\TimeBlock;
 use App\Models\Waiting;
 use App\Services\Billing;
 use App\Services\Bookings;
 use App\Services\Bridal;
+use App\Services\Duty;
 use App\Services\Messenger;
 use App\Services\Planner;
 use App\Support\Show;
@@ -36,7 +38,8 @@ class BookingController extends Controller
         $billed = Bill::whereIn('booking_id', $bookings->modelKeys())->where('status', 'issued')->pluck('id', 'booking_id');
 
         return response()->json([
-            'day' => $day->format('Y-m-d'), 'open' => Planner::open($branch, $day),
+            'day' => $day->format('Y-m-d'), 'open' => Planner::open($branch, $day), 'away' => (object) Duty::away($day),
+            'duty' => (object) Duty::rosters($day)->map(fn (Roster $r): ?array => $r->shift_id === null ? null : ['from' => $r->from, 'to' => $r->to])->all(),
             'bookings' => $bookings->map(fn (Booking $b): array => Show::booking($b) + ['bill_id' => $billed[$b->id] ?? null])->all(),
             'blocks' => TimeBlock::where('starts_at', '<', $day->copy()->addDay())->where('ends_at', '>', $day)->get()->map(fn (TimeBlock $b): array => ['id' => $b->id, 'member_id' => $b->member_id, 'place_id' => $b->place_id,
                 'starts_at' => $b->starts_at->format('Y-m-d\TH:i'), 'ends_at' => $b->ends_at->format('Y-m-d\TH:i'), 'reason' => $b->reason])->all(),

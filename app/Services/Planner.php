@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Branch;
 use App\Models\Member;
 use App\Models\Place;
+use App\Models\Roster;
 use App\Models\Service;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -32,12 +33,16 @@ class Planner
     /** @var Collection<int, Place> */
     private Collection $places;
 
+    /** @var Collection<int, Roster> by person: the shifts of this very day */
+    private Collection $rosters;
+
     /** @var array<int, int> bookings of the day by person, so work is spread */
     private array $load = [];
 
     public function __construct(private readonly Branch $branch, private readonly Carbon $day)
     {
-        $this->members = Member::with('services:id')->where('branch_id', $branch->id)->where('is_active', true)->where('takes_bookings', true)->orderBy('sort')->orderBy('id')->get();
+        $this->members = Member::with('services:id')->where('branch_id', $branch->id)->where('is_active', true)->where('takes_bookings', true)->whereKeyNot(array_keys(Duty::away($day)))->orderBy('sort')->orderBy('id')->get();
+        $this->rosters = Duty::rosters($day);
         $this->places = Place::where('branch_id', $branch->id)->where('is_active', true)->orderBy('sort')->orderBy('id')->get();
         [$from, $to] = [intdiv($day->copy()->startOfDay()->timestamp, self::PIECE), intdiv($day->copy()->addDay()->startOfDay()->timestamp, self::PIECE)];
         foreach (['m' => $this->members, 'p' => $this->places] as $kind => $targets) {
@@ -76,7 +81,7 @@ class Planner
 
     public function worksThen(Member $member, Carbon $start, int $minutes): bool
     {
-        $hours = $member->hours === null ? self::open($this->branch, $this->day) : (self::open($this->branch, $this->day) ? ($member->hours[$this->day->dayOfWeek] ?? null) : null);
+        $hours = Duty::hours($member, $this->branch, $this->day, $this->rosters[$member->id] ?? null);
         $from = (int) $this->day->copy()->startOfDay()->diffInMinutes($start);
 
         return $hours !== null && $from >= $hours['from'] && $from + $minutes <= $hours['to'];

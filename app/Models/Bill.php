@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToSalon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 
 /** A bill is written once. Later it can only become void; payments and refunds are rows of their own. */
@@ -46,6 +47,11 @@ class Bill extends Model
     public function refunds(): HasMany
     {
         return $this->hasMany(Refund::class)->orderBy('id');
+    }
+
+    public function rating(): HasOne
+    {
+        return $this->hasOne(Rating::class);
     }
 
     public function customer(): BelongsTo

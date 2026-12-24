@@ -137,7 +137,7 @@ class Bookings
             }
             $start->isSameDay($booking->day) || $this->notFromFile($booking);
             $next = $member === null ? $item->member : Member::findOrFail($member);
-            $this->mayServe($item->service, $next);
+            $this->mayServe($item->service, $next, $next?->id === $item->member_id && $start->isSameDay($item->starts_at) ? null : $start);
             // The price of the list follows the level of the person. A price somebody typed stays.
             $price = $item->price === $item->service->priceFor($item->length, $item->member->level ?? '') ? $item->service->priceFor($item->length, $next->level ?? '') : $item->price;
             DB::table('busy_slots')->where('booking_item_id', $item->id)->delete();
@@ -257,8 +257,8 @@ class Bookings
             $service = $services[$item['service_id']] ?? throw new Refused('GONE', 'সার্ভিসটি আর নেই।', 'That service is no longer there.');
             $member = isset($item['member_id']) ? ($members[$item['member_id']] ?? throw new Refused('GONE', 'স্টাফ পাওয়া যায়নি।', 'That person was not found.')) : null;
             $place = $travel === null && isset($item['place_id']) ? ($places[$item['place_id']] ?? throw new Refused('GONE', 'চেয়ার বা রুম পাওয়া যায়নি।', 'That chair or room was not found.')) : null;
-            $this->mayServe($service, $member);
             $begin = $item['start'] ?? $at;
+            $this->mayServe($service, $member, $begin);
             if ($planner !== null && ($member === null || ($place === null && $travel === null && $service->place !== 'none'))) {
                 // Outside the working hours too: whoever stands at the counter decides that.
                 $plan = $planner->plan($begin, [['service' => $service, 'member' => $member?->id, 'gender' => $member ? null : $gender, 'place' => $place?->id, 'travel' => $travel, 'work' => $trusted ? (int) ($item['work_min'] ?? $service->work_min) : $service->work_min]], ! $trusted);
@@ -281,8 +281,12 @@ class Bookings
         return $rows;
     }
 
-    private function mayServe(Service $service, ?Member $member): void
+    /** @param Carbon|null $day null when it is not asked whether they are at work */
+    private function mayServe(Service $service, ?Member $member, ?Carbon $day): void
     {
+        if ($member !== null && $day !== null && (Duty::away($day)[$member->id] ?? null) === 'leave') {
+            throw new Refused('ON_LEAVE', $member->name.' সেদিন ছুটিতে আছেন।', $member->name.' is on leave that day.', 409);
+        }
         if ($member !== null && (! $member->is_active || ($member->services->isNotEmpty() && ! $member->services->contains('id', $service->id)))) {
             throw new Refused('CANNOT_DO', $member->name.' এই সার্ভিসটি করেন না।', $member->name.' does not do this service.');
         }
