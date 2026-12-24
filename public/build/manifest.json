@@ -1,6 +1,6 @@
 {
-  "_HoursEdit-YY3a-4aZ.js": {
-    "file": "assets/HoursEdit-YY3a-4aZ.js",
+  "_HoursEdit-lIjORiXa.js": {
+    "file": "assets/HoursEdit-lIjORiXa.js",
     "name": "HoursEdit",
     "imports": [
       "src/main.tsx"
@@ -19,7 +19,7 @@
     "src": "node_modules/@fontsource-variable/anek-bangla/files/anek-bangla-latin-standard-normal.woff2"
   },
   "src/main.tsx": {
-    "file": "assets/main-DmqMSw3p.js",
+    "file": "assets/main-DmPyFqeZ.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
@@ -39,27 +39,27 @@
     ]
   },
   "src/pages/SettingsPage.tsx": {
-    "file": "assets/SettingsPage-B8B_-Zgm.js",
+    "file": "assets/SettingsPage-BbkGfp3F.js",
     "name": "SettingsPage",
     "src": "src/pages/SettingsPage.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_HoursEdit-YY3a-4aZ.js"
+      "_HoursEdit-lIjORiXa.js"
     ]
   },
   "src/pages/Setup.tsx": {
-    "file": "assets/Setup-XMxXC9Em.js",
+    "file": "assets/Setup-BteVtoAF.js",
     "name": "Setup",
     "src": "src/pages/Setup.tsx",
     "isDynamicEntry": true,
     "imports": [
       "src/main.tsx",
-      "_HoursEdit-YY3a-4aZ.js"
+      "_HoursEdit-lIjORiXa.js"
     ]
   },
   "src/public/BookPage.tsx": {
-    "file": "assets/BookPage-CWtp_m-1.js",
+    "file": "assets/BookPage-DkKPopqf.js",
     "name": "BookPage",
     "src": "src/public/BookPage.tsx",
     "isDynamicEntry": true,
@@ -68,7 +68,7 @@
     ]
   },
   "src/public/Tv.tsx": {
-    "file": "assets/Tv-DoeQXQib.js",
+    "file": "assets/Tv-E_jy8xO9.js",
     "name": "Tv",
     "src": "src/public/Tv.tsx",
     "isDynamicEntry": true,

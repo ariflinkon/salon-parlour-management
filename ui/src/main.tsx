@@ -106,6 +106,9 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={client}><BrowserRouter basename={PATH || '/'}><App /></BrowserRouter></QueryClientProvider></StrictMode>)
+// The service worker answers for /salon/ and not for /salon, so the first page keeps its slash and opens without internet too.
+if (PATH && location.pathname === PATH) history.replaceState(null, '', `${PATH}/${location.search}`)
+
+createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={client}><BrowserRouter basename={`${PATH}/`}><App /></BrowserRouter></QueryClientProvider></StrictMode>)
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register(`${BASE}/sw.js`).catch(() => {})

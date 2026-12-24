@@ -117,7 +117,7 @@ class EntryController extends Controller
         $brand = Platform::brand();
         $icon = $brand['pictures']['icon'];
 
-        return response()->json(['name' => $brand['name'], 'short_name' => $brand['name'], 'start_url' => url('/'), 'scope' => rtrim(url('/'), '/').'/', 'display' => 'standalone', 'background_color' => $brand['colours']['ground'], 'theme_color' => $brand['colours']['main'],
+        return response()->json(['name' => $brand['name'], 'short_name' => $brand['name'], 'start_url' => rtrim(url('/'), '/').'/', 'scope' => rtrim(url('/'), '/').'/', 'display' => 'standalone', 'background_color' => $brand['colours']['ground'], 'theme_color' => $brand['colours']['main'],
             'icons' => $icon ? [['src' => $icon, 'sizes' => 'any', 'type' => str_ends_with($icon, '.svg') ? 'image/svg+xml' : 'image/png']] : [['src' => url('icon.svg'), 'sizes' => 'any', 'type' => 'image/svg+xml'], ['src' => url('icon-512.png'), 'sizes' => '512x512', 'type' => 'image/png']],
         ])->header('Content-Type', 'application/manifest+json')->header('Cache-Control', 'no-cache');
     }
