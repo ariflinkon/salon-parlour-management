@@ -1,10 +1,10 @@
 import { ChevronLeft, ChevronRight, X, type LucideIcon } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
-import { asInput, num, poisha, whole } from '../lib/format'
+import { asInput, num, poisha, thousandths, unitWord, whole } from '../lib/format'
 import { tr } from '../lib/i18n'
 import { problem } from '../lib/api'
-import type { FileStatus, Status } from '../lib/types'
+import type { FileStatus, Status, Unit } from '../lib/types'
 import { fileWord, statusWord } from '../lib/words'
 
 export const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ')
@@ -88,6 +88,19 @@ export function Whole({ value, onChange, ...rest }: AmountProps) {
   const [text, setText] = useState(() => (value === null ? '' : num(value)))
   useEffect(() => { setText((now) => (whole(now) === value ? now : value === null ? '' : num(value))) }, [value])
   return <Input inputMode="numeric" autoComplete="off" {...rest} value={text} onChange={(e) => { setText(e.target.value); onChange(whole(e.target.value)) }} onFocus={(e) => e.target.select()} />
+}
+
+/** A quantity in thousandths, typed in the unit itself. */
+export function Qty({ value, onChange, unit, className, ...rest }: AmountProps & { unit: Unit }) {
+  const write = (v: number | null) => (v === null ? '' : num(v / 1000))
+  const [text, setText] = useState(() => write(value))
+  useEffect(() => { setText((now) => (thousandths(now) === value ? now : write(value))) }, [value])
+  return (
+    <div className={cx('relative', className)}>
+      <Input inputMode="decimal" autoComplete="off" {...rest} value={text} className="pr-14 text-right" onChange={(e) => { setText(e.target.value); onChange(thousandths(e.target.value)) }} onFocus={(e) => e.target.select()} onBlur={() => setText(write(value))} />
+      <span aria-hidden className="absolute top-1/2 right-3 -translate-y-1/2 text-sm text-soft">{unitWord(unit)}</span>
+    </div>
+  )
 }
 
 export function Check({ checked, onChange, children, hint, disabled }: { checked: boolean; onChange: (on: boolean) => void; children: ReactNode; hint?: ReactNode; disabled?: boolean }) {

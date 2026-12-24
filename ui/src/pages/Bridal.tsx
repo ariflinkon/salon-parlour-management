@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Banknote, CalendarCheck, Car, Check, ImagePlus, MessageCircle, PenLine, Pencil, Plus, ReceiptText, Search, Trash2, X } from 'lucide-react'
+import { Banknote, CalendarCheck, Car, Crown, Check, ImagePlus, MessageCircle, PenLine, Pencil, Plus, ReceiptText, Search, Trash2, X } from 'lucide-react'
 import { useDeferredValue, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, del, get, post, put, uuid } from '../lib/api'
@@ -125,6 +125,7 @@ function File({ file: f }: { file: BridalFile }) {
         {f.payments.length > 0 && <Part title={tr('যা যা পেয়েছি', 'Payments')}><Rows>{f.payments.map((p) => <Row key={p.id} label={<>{date(p.day)} <span className="text-sm">{methodWord(p.method)}{p.trx && ` ${p.trx}`}</span></>}><span className={cx(p.amount < 0 && 'text-bad')}>{taka(p.amount)}</span></Row>)}{f.bills.map((b) => <Row key={`b${b.id}`} label={<Link to={`/bills/${b.id}`} className="text-brand underline underline-offset-2">{tr(`বিল নং ${num(b.number)}`, `Bill no. ${b.number}`)}</Link>}><span className={cx(b.status === 'void' && 'line-through')}>{taka(b.total)}</span></Row>)}</Rows></Part>}
         {f.status !== 'cancelled' && <Checks file={f} />}
         <Part title={tr('শর্ত', 'Terms')}><div className="space-y-2 border-y border-line bg-white px-4 py-3 text-sm">{Object.values(f.terms).map((t, n) => <p key={n} className="whitespace-pre-line">{t}</p>)}</div></Part>
+        {f.status === 'booked' && <Button className="mb-5" icon={Crown} onClick={() => navigate(`/rentals?new=1&customer=${f.customer.id}&name=${encodeURIComponent(f.customer.name)}&phone=${f.customer.phone ?? ''}&file=${f.id}&day=${(f.days.find((d) => d.starts_at.slice(0, 10) >= today())?.starts_at ?? today()).slice(0, 10)}`)}>{tr('গয়না বা ড্রেস ভাড়া দিন', 'Rent jewellery or a dress')}</Button>}
         {open && <div className="flex flex-wrap gap-2"><Button icon={Pencil} onClick={() => navigate(`/bridal/${f.id}/edit`)}>{tr('ফাইল বদলান', 'Change the file')}</Button>{(isBoss(boot) || (f.status === 'quote' && !f.money.held)) && <Button look="danger" icon={X} onClick={() => setAsk('cancel')}>{tr('বাতিল করুন', 'Cancel it')}</Button>}</div>}
       </div>
 

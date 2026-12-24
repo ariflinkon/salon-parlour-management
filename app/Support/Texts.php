@@ -15,6 +15,7 @@ class Texts
         'rate' => "প্রিয় {name},\n{salon}-এ আসার জন্য ধন্যবাদ। কাজ কেমন লাগল, এক মিনিটে জানান: {link}",
         'quote' => "প্রিয় {name},\n{salon} থেকে আপনার ব্রাইডাল কোটেশন।\n{events}\nমোট: {total}\nবিস্তারিত ও শর্ত দেখে এখানে সম্মতি দিন: {link}\n{phone}",
         'instalment' => "প্রিয় {name},\n{salon}-এ আপনার ব্রাইডাল বুকিংয়ের হিসাব।\nমোট: {total}\nদিয়েছেন: {paid}\nবাকি: {remaining}{next}\nবিস্তারিত: {link}\n{phone}",
+        'rental' => "প্রিয় {name},\n{salon} থেকে ভাড়া নেওয়া {items} ফেরত দেওয়ার দিন {day}।{held}\nফেরত দেওয়ার সময় জামানত বুঝে নেবেন। {phone}",
     ];
 
     /** @param array<string, string> $values */

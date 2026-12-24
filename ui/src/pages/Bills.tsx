@@ -4,7 +4,7 @@ import { useDeferredValue, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { get, post, uuid } from '../lib/api'
 import { isBoss, useBoot, useRefresh, useWaiting, workers } from '../lib/boot'
-import { clock, date, latin, num, phone, taka, today } from '../lib/format'
+import { amount, clock, date, latin, num, phone, taka, today } from '../lib/format'
 import { tr } from '../lib/i18n'
 import { billText, rateText, share } from '../lib/share'
 import type { Bill, BillHead, BillLine, Method } from '../lib/types'
@@ -12,6 +12,7 @@ import { METHODS, methodWord } from '../lib/words'
 import { ReceiptPrint } from '../parts/Receipt'
 import { Bar, Body } from '../parts/Shell'
 import { StarPick, Stars } from '../parts/Stars'
+import { LineUses } from '../parts/Uses'
 import { Area, Ask, Button, Check, Choice, cx, Empty, Field, Input, Loaded, Money, Part, Row, Rows, Select, Sheet, Tag, useToast, useWork, Whole } from '../parts/ui'
 
 export const BillTag = ({ bill: b }: { bill: BillHead }) => (b.status === 'void' ? <Tag tone="bad">{tr('বাতিল', 'Void')}</Tag> : b.due > 0 ? <Tag tone="bad">{tr(`বকেয়া ${taka(b.due)}`, `Due ${taka(b.due)}`)}</Tag> : <Tag tone="ok">{tr('পরিশোধিত', 'Paid')}</Tag>)
@@ -62,6 +63,7 @@ export function BillView() {
   const refresh = useRefresh()
   const [ask, setAsk] = useState<'pay' | 'refund' | 'void' | 'rate' | null>(null)
   const [redo, setRedo] = useState<BillLine | null>(null)
+  const [uses, setUses] = useState<BillLine | null>(null)
   const [busy, work] = useWork()
   const bill = useQuery({ queryKey: ['bill', id], queryFn: () => get<{ bill: Bill }>(`bills/${id}`) })
   return (
@@ -92,6 +94,8 @@ export function BillView() {
                   <li key={i.id} className="flex justify-between gap-3 px-4 py-2.5"><div className="leading-snug"><p className="font-medium">{i.name}{i.qty > 1 && ` × ${num(i.qty)}`}</p><p className="text-sm text-soft">{i.staff.map((s) => s.name + (i.staff.length > 1 ? ` ${num(s.share / 100)}%` : '')).join(', ')}{i.refunded > 0 && <span className="text-bad"> {tr(`ফেরত ${taka(i.refunded)}`, `Refunded ${taka(i.refunded)}`)}</span>}</p>
                     {b.rating?.stars[i.id] && <Stars n={b.rating.stars[i.id]!} />}
                     {i.redos?.map((r, n) => <p key={n} className="text-sm text-wait">{tr(`${date(r.day)} আবার করেছেন ${r.by}: ${r.reason}`, `Done again on ${date(r.day)} by ${r.by}: ${r.reason}`)}</p>)}
+                    {!!i.uses?.length && <p className="text-sm text-soft">{tr('লেগেছে', 'Used')}: {i.uses.map((u) => `${u.name} ${amount(u.used, u.unit)}`).join(', ')}{isBoss(boot) && ` (${taka(i.uses.reduce((n, u) => n + (u.cost ?? 0), 0))})`}</p>}
+                    {b.status === 'issued' && i.kind === 'service' && boot.products.some((p) => p.purpose !== 'sale') && <button type="button" onClick={() => setUses(i)} className="mr-4 min-h-8 text-sm font-medium text-brand underline underline-offset-2">{i.uses?.length ? tr('পণ্যের পরিমাণ ঠিক করুন', 'Correct what it took') : tr('কী পণ্য লেগেছে লিখুন', 'Say what it took')}</button>}
                     {isBoss(boot) && b.status === 'issued' && i.kind === 'service' && <button type="button" onClick={() => setRedo(i)} className="min-h-8 text-sm font-medium text-brand underline underline-offset-2">{tr('আবার করতে হয়েছে', 'Had to be done again')}</button>}</div><span className="font-medium">{taka(i.unit_price * i.qty)}</span></li>
                 ))}</ul>
                 <Rows className="border-t-0">
@@ -109,6 +113,7 @@ export function BillView() {
             </div>
             <div><ReceiptPrint bill={b} /></div>
             {ask === 'rate' && <Rate bill={b} onClose={() => setAsk(null)} />}
+            {uses && <LineUses line={uses} onClose={() => setUses(null)} />}
             {redo && <Redo line={redo} onClose={() => setRedo(null)} />}
             {ask === 'pay' && <PayDue bill={b} onClose={() => setAsk(null)} />}
             {ask === 'refund' && <Refund bill={b} onClose={() => setAsk(null)} />}

@@ -63,9 +63,9 @@ export function Paper({ bill: b, size }: { bill: Partial<Bill>; size: Size }) {
 /** The place for what is printed: it stands beside the app, and on paper it is all there is. */
 export function usePrint() {
   const [place] = useState(() => { let d = document.getElementById('print'); if (!d) { d = document.createElement('div'); d.id = 'print'; document.body.append(d) } return d })
-  const print = (page: string) => {
+  const print = (page: string, margin = '0') => {
     const style = document.createElement('style')
-    style.textContent = `@page { size: ${page}; margin: 0 }`
+    style.textContent = `@page { size: ${page}; margin: ${margin} }`
     document.head.append(style)
     window.addEventListener('afterprint', () => style.remove(), { once: true })
     window.print()

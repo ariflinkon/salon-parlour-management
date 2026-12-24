@@ -1,15 +1,16 @@
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { post, put } from '../lib/api'
 import { isOwner, useBoot, useRefresh } from '../lib/boot'
-import { cleanPhone, minutes, num, taka } from '../lib/format'
+import { cleanPhone, minutes, num } from '../lib/format'
 import { named, tr } from '../lib/i18n'
-import type { Gender, Hours, Length, Level, Member, Place, Product, Role, Service } from '../lib/types'
+import type { Gender, Hours, Length, Level, Member, Place, Role, Service } from '../lib/types'
 import { LENGTHS, LEVELS, lengthWord, levelWord, roleWord } from '../lib/words'
 import { HoursEdit } from '../parts/HoursEdit'
 import { priceText } from '../parts/pick'
 import { Bar, Body } from '../parts/Shell'
-import { Button, Check, Choice, cx, Empty, Field, Input, Money, Part, Select, Sheet, Tag, useToast, useWork, Whole } from '../parts/ui'
+import { Button, Check, Choice, cx, Field, Input, Money, Part, Select, Sheet, Tag, useToast, useWork, Whole } from '../parts/ui'
 
 const Off = () => <Tag tone="plain">{tr('বন্ধ', 'Off')}</Tag>
 
@@ -98,6 +99,7 @@ function ServiceEdit({ old, onClose }: { old?: Service; onClose: () => void }) {
           <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th />{levels.map((l) => <th key={l} className="px-1 pb-1 text-left font-medium">{l ? levelWord(l) : tr('দাম', 'Price')}</th>)}</tr></thead>
             <tbody>{lengths.map((h) => <tr key={h}><th className="pr-2 text-left font-medium">{h ? lengthWord(h) : ''}</th>{levels.map((l) => <td key={l} className="min-w-24 p-0.5"><Money aria-label={[h && lengthWord(h), l && levelWord(l)].filter(Boolean).join(', ')} value={cell(h, l)} onChange={(p) => setCell(h, l, p)} /></td>)}</tr>)}</tbody></table></div>
         )}
+        {old && <Link to={`/stock?tab=recipes&service=${old.id}`} className="inline-flex min-h-9 items-center font-medium text-brand underline underline-offset-2">{tr('এই কাজে কোন পণ্য কত লাগে লিখুন', 'Say what this service takes')}</Link>}
         <div><Check checked={s.is_online} onChange={(is_online) => set({ is_online })}>{tr('অনলাইন বুকিং পেজে দেখান', 'Show on the booking page')}</Check><Check checked={s.is_active} onChange={(is_active) => set({ is_active })} hint={tr('বন্ধ করলে নতুন বুকিং ও বিলে আসবে না, পুরনো হিসাব থাকবে।', 'Off means not in new bookings and bills; old records stay.')}>{tr('সার্ভিসটি চালু আছে', 'The service is offered')}</Check></div>
       </div>
     </Sheet>
@@ -189,65 +191,6 @@ function PlaceEdit({ old, onClose }: { old?: Place; onClose: () => void }) {
         <Field label={tr('নাম', 'Name')}><Input value={p.name} maxLength={60} onChange={(e) => setP({ ...p, name: e.target.value })} /></Field>
         {!old && <Choice label={tr('ধরন', 'Kind')} value={p.kind} onChange={(kind) => setP({ ...p, kind })} options={[{ value: 'chair', label: tr('চেয়ার', 'Chair') }, { value: 'room', label: tr('রুম', 'Room') }]} />}
         {old && <Check checked={p.is_active} onChange={(is_active) => setP({ ...p, is_active })}>{tr('ব্যবহার হচ্ছে', 'In use')}</Check>}
-      </div>
-    </Sheet>
-  )
-}
-
-// ---------------------------------------------------------------- products
-
-export function Products() {
-  const boot = useBoot()
-  const [open, setOpen] = useState<Product | 'new' | null>(null)
-  const [stock, setStock] = useState<Product | null>(null)
-  return (
-    <>
-      <Bar title={tr('পণ্য', 'Products')} />
-      <Body>
-        <div className="mb-4 flex justify-end"><Button look="main" icon={Plus} onClick={() => setOpen('new')}>{tr('পণ্য যোগ করুন', 'Add a product')}</Button></div>
-        {boot.products.length ? <ul className="divide-y divide-line border-y border-line bg-white">{boot.products.map((p) => (
-          <li key={p.id} className="flex min-h-13 flex-wrap items-center gap-x-4 px-4 py-1.5">
-            <button type="button" onClick={() => setOpen(p)} className="min-w-40 grow text-left leading-snug hover:text-brand"><span className="font-medium">{p.name}</span> {!p.is_active && <Off />}{p.barcode && <span className="block text-sm text-soft">{p.barcode}</span>}</button>
-            <span className={cx('text-sm', p.stock <= 0 ? 'font-semibold text-bad' : 'text-soft')}>{tr(`স্টক ${num(p.stock / 1000)}`, `Stock ${p.stock / 1000}`)}</span><span className="w-20 text-right font-medium">{taka(p.price)}</span>
-            <Button small onClick={() => setStock(p)}>{tr('স্টক', 'Stock')}</Button>
-          </li>))}</ul> : <Empty title={tr('এখনো কোনো পণ্য নেই', 'No products yet')}>{tr('যে শ্যাম্পু, সিরাম বা কসমেটিকস বিক্রি করেন তা যোগ করলে বিলে বাছা যাবে এবং স্টক কমবে।', 'Add the shampoos, serums or cosmetics you sell, to put them on bills and keep their stock.')}</Empty>}
-      </Body>
-      {open && <ProductEdit old={open === 'new' ? undefined : open} onClose={() => setOpen(null)} />}
-      {stock && <StockEdit product={stock} onClose={() => setStock(null)} />}
-    </>
-  )
-}
-function ProductEdit({ old, onClose }: { old?: Product; onClose: () => void }) {
-  const refresh = useRefresh()
-  const [busy, work] = useWork()
-  const [p, setP] = useState({ name: old?.name ?? '', barcode: old?.barcode ?? '', price: old?.price ?? (null as number | null), is_active: old?.is_active ?? true, stock: null as number | null })
-  return (
-    <Sheet side={false} title={old ? old.name : tr('পণ্য যোগ', 'Add a product')} onClose={onClose} foot={<Button look="main" className="grow" busy={busy} disabled={!p.name.trim() || p.price === null} onClick={() => work(async () => { const { stock, ...rest } = { ...p, barcode: p.barcode.trim() || null }; await (old ? put(`products/${old.id}`, rest) : post('products', { ...rest, stock })); await refresh(); onClose() })}>{tr('সংরক্ষণ করুন', 'Save')}</Button>}>
-      <div className="space-y-4">
-        <Field label={tr('নাম', 'Name')}><Input value={p.name} maxLength={120} onChange={(e) => setP({ ...p, name: e.target.value })} /></Field>
-        <Field label={tr('বিক্রির দাম', 'Selling price')}><Money value={p.price} onChange={(price) => setP({ ...p, price })} /></Field>
-        <Field label={tr('বারকোড (না দিলেও চলে)', 'Barcode (optional)')} hint={tr('এই ঘরে ক্লিক করে স্ক্যানার দিয়ে স্ক্যান করা যায়।', 'Click here and use the scanner.')}><Input value={p.barcode} maxLength={60} onChange={(e) => setP({ ...p, barcode: e.target.value })} /></Field>
-        {!old && <Field label={tr('এখন কয়টি আছে', 'Pieces in stock now')}><Whole value={p.stock} onChange={(stock) => setP({ ...p, stock })} /></Field>}
-        {old && <Check checked={p.is_active} onChange={(is_active) => setP({ ...p, is_active })}>{tr('বিক্রি হচ্ছে', 'For sale')}</Check>}
-      </div>
-    </Sheet>
-  )
-}
-function StockEdit({ product, onClose }: { product: Product; onClose: () => void }) {
-  const refresh = useRefresh()
-  const [busy, work] = useWork()
-  const [kind, setKind] = useState<'in' | 'adjust'>('in')
-  const [n, setN] = useState<number | null>(null)
-  const [note, setNote] = useState('')
-  const now = product.stock / 1000
-  const qty = kind === 'in' ? n ?? 0 : n === null ? 0 : n - now
-  return (
-    <Sheet side={false} title={tr(`${product.name}: স্টক`, `${product.name}: stock`)} onClose={onClose} foot={<Button look="main" className="grow" busy={busy} disabled={!qty || (kind === 'adjust' && !note.trim())} onClick={() => work(async () => { await post(`products/${product.id}/stock`, { kind, qty, note: note.trim() || null }); await refresh(); onClose() })}>{tr('সংরক্ষণ করুন', 'Save')}</Button>}>
-      <div className="space-y-4">
-        <p>{tr(`খাতায় আছে ${num(now)}টি`, `${now} in the books`)}</p>
-        <Choice label={tr('কী হয়েছে', 'What happened')} value={kind} onChange={(k) => { setKind(k); setN(null) }} options={[{ value: 'in', label: tr('নতুন এসেছে', 'New ones came') }, { value: 'adjust', label: tr('গুনে মেলানো', 'Counted') }]} />
-        <Field label={kind === 'in' ? tr('কয়টি এসেছে', 'How many came') : tr('গুনে কয়টি পেলেন', 'How many you counted')}><Whole value={n} onChange={setN} /></Field>
-        <Field label={kind === 'in' ? tr('নোট (না দিলেও চলে)', 'Note (optional)') : tr('কেন কম বা বেশি', 'Why it differs')}><Input value={note} maxLength={190} onChange={(e) => setNote(e.target.value)} /></Field>
       </div>
     </Sheet>
   )

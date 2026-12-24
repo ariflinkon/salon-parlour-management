@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Armchair, BellRing, CalendarCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Gem, HandCoins, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, Star, UserRoundPlus, UsersRound, Wallet, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
+import { Armchair, BellRing, CalendarCheck, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ClipboardList, CloudOff, Clock3, Crown, FolderCheck, Gem, HandCoins, House, Inbox, ListChecks, Languages, LogOut, Menu, MonitorSmartphone, Package, Plus, ReceiptText, Scissors, Settings, Star, UserRoundPlus, UsersRound, Wallet, WalletCards, IdCard, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { get, post } from '../lib/api'
@@ -33,6 +33,7 @@ function pages(boot: Boot, requests: number): Page[][] {
       { to: '/bills', icon: ReceiptText, name: tr('বিল ও বকেয়া', 'Bills and dues') },
       { to: '/day', icon: WalletCards, name: tr('দিনের হিসাব', 'Day sheet') },
       { to: '/customers', icon: UsersRound, name: tr('কাস্টমার', 'Customers') },
+      { to: '/rentals', icon: Crown, name: tr('গয়না ও ড্রেস ভাড়া', 'Rentals'), badge: boot.alerts.rentals },
     ],
     [
       ...(isBoss(boot) ? [{ to: '/duty', icon: CalendarCheck, name: tr('হাজিরা ও ছুটি', 'Attendance and leave') }] : []),
@@ -41,10 +42,13 @@ function pages(boot: Boot, requests: number): Page[][] {
       ...(isOwner(boot) ? [] : [mine]),
     ],
     isBoss(boot) ? [
+      { to: '/stock', icon: Package, name: tr('স্টক ও পণ্য', 'Stock and products'), badge: boot.alerts.stock },
+      { to: '/papers', icon: FolderCheck, name: tr('কাগজপত্র ও পরিদর্শন', 'Papers and inspection'), badge: boot.alerts.papers },
+    ] : [],
+    isBoss(boot) ? [
       { to: '/services', icon: Scissors, name: tr('সার্ভিস ও দাম', 'Services and prices') },
       { to: '/people', icon: IdCard, name: tr('কর্মচারী', 'Staff') },
       { to: '/places', icon: Armchair, name: tr('চেয়ার ও রুম', 'Chairs and rooms') },
-      { to: '/products', icon: Package, name: tr('পণ্য', 'Products') },
       ...(boot.bridal ? [{ to: '/bridal-setup', icon: ListChecks, name: tr('ব্রাইডাল ও হোম সেটআপ', 'Bridal and home setup') }] : []),
       ...(isOwner(boot) ? [{ to: '/settings', icon: Settings, name: tr('সেটিংস', 'Settings') }] : []),
     ] : [],

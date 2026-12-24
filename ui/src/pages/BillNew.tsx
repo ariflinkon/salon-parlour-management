@@ -72,9 +72,12 @@ function Counter({ booking, token }: { booking?: Booking; token?: Token }) {
   const cash = pays.filter((p) => p.method === 'cash').reduce((n, p) => n + p.amount, 0)
   const over = Math.max(0, all.paid - all.payable)
   const change = Math.min(over, cash)
+  // What has expired is refused by the server too; here it is known also without internet.
+  const stale = lines.flatMap((l) => { const p = boot.products.find((x) => x.id === l.product_id); return p?.expired && p.stock < l.qty * 1000 ? [p.stock > 0 ? tr(`"${p.name}" ভালো আছে ${num(Math.floor(p.stock / 1000))}টি, বাকির মেয়াদ শেষ`, `Only ${Math.floor(p.stock / 1000)} of "${p.name}" are good, the rest has expired`) : tr(`"${p.name}"-এর মেয়াদ শেষ, বিক্রি করা যাবে না`, `"${p.name}" has expired and cannot be sold`)] : l.service_id && boot.stopped[l.service_id] ? [tr(`"${l.name}" কাজে লাগে "${boot.stopped[l.service_id]}", যার মেয়াদ শেষ`, `"${l.name}" needs "${boot.stopped[l.service_id]}", which has expired`)] : [] })[0]
   const need = !lines.length ? tr('সার্ভিস বা পণ্য যোগ করুন', 'Add a service or a product') : lines.some((l) => l.price === null) ? tr('দাম লিখুন', 'Enter the price')
     : lines.some((l) => l.service_id && !l.staff.length) ? tr('কে কাজ করেছেন বাছুন', 'Choose who did the work') : lines.some((l) => l.staff.length && l.staff.reduce((n, s) => n + s.share, 0) !== 10000) ? tr('ভাগের যোগফল ১০০% হতে হবে', 'The shares must add up to 100 %')
-    : discount > subtotal ? tr('ছাড় বিলের চেয়ে বেশি', 'The discount is more than the bill') : limit !== null && given > limit ? tr(`আপনি সর্বোচ্চ ${num(limit / 100)}% ছাড় দিতে পারেন`, `You may give up to ${limit / 100} % off`)
+    
+    : stale ? stale : discount > subtotal ? tr('ছাড় বিলের চেয়ে বেশি', 'The discount is more than the bill') : limit !== null && given > limit ? tr(`আপনি সর্বোচ্চ ${num(limit / 100)}% ছাড় দিতে পারেন`, `You may give up to ${limit / 100} % off`)
     : personError(person) ?? (over > change ? tr('পেমেন্ট বিলের চেয়ে বেশি', 'The payments are more than the bill') : all.due > 0 && !person.id && !person.name.trim() && !person.phone.trim() ? tr('বকেয়া রাখতে কাস্টমারের নাম দিন', 'Enter a customer for the amount due') : null)
 
   const set = (k: string, change: Partial<Line>) => setLines((old) => old.map((l) => (l.key === k ? { ...l, ...change } : l)))
@@ -163,7 +166,7 @@ function Counter({ booking, token }: { booking?: Booking; token?: Token }) {
               {all.due > 0 && <Row strong tone="bad" label={tr('বকেয়া থাকবে', 'Stays due')}>{taka(all.due)}</Row>}
             </Rows>
             <Button look="main" busy={busy} disabled={!!need} onClick={save} className="mt-4 min-h-13 w-full text-lg">{tr('বিল করুন', 'Make the bill')}</Button>
-            {need && <p className="mt-2 text-center text-sm text-soft">{need}</p>}
+            {need && <p className={cx('mt-2 text-center text-sm', need === stale ? 'font-semibold text-bad' : 'text-soft')}>{need}</p>}
           </div>
         </div>
       </Body>

@@ -81,7 +81,7 @@ class Stock
         }
         if ($rest > 0 && $old !== null) {
             $date = Texts::digits($old->format('d/m/Y'));
-            throw new Refused('EXPIRED', "\"{$product->name}\"-এর মেয়াদ $date তারিখে শেষ হয়েছে। এটি বিক্রি বা ব্যবহার করা যাবে না।", "\"{$product->name}\" expired on {$old->format('d/m/Y')}. It cannot be sold or used.", 409, ['product_id' => $product->id]);
+            throw new Refused('EXPIRED', "\"{$product->name}\"-এর মেয়াদ $date তারিখে শেষ হয়েছে। এটি বিক্রি বা ব্যবহার করা যাবে না। স্টকের পাতা থেকে বাদ দিন অথবা নতুন চালান তুলুন।", "\"{$product->name}\" expired on {$old->format('d/m/Y')}. It cannot be sold or used. Take it off the shelf on the stock page, or enter a new delivery.", 409, ['product_id' => $product->id]);
         }
         // The delivery was not entered yet. Work does not stop; the cost follows when it is.
         $rest > 0 && $this->move($product, $branch, null, null, -$rest, 0, $kind, $type, $id, $note);

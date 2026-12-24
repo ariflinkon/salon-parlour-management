@@ -28,7 +28,15 @@ const Tv = lazy(() => import('./public/Tv'))
 const Services = lazy(() => import('./pages/Setup').then((m) => ({ default: m.Services })))
 const People = lazy(() => import('./pages/Setup').then((m) => ({ default: m.People })))
 const Places = lazy(() => import('./pages/Setup').then((m) => ({ default: m.Places })))
-const Products = lazy(() => import('./pages/Setup').then((m) => ({ default: m.Products })))
+const StockPage = lazy(() => import('./pages/Stock'))
+const GoodPage = lazy(() => import('./pages/Stock').then((m) => ({ default: m.GoodPage })))
+const PurchaseNew = lazy(() => import('./pages/Buy').then((m) => ({ default: m.PurchaseNew })))
+const PurchaseView = lazy(() => import('./pages/Buy').then((m) => ({ default: m.PurchaseView })))
+const SupplierPage = lazy(() => import('./pages/Buy').then((m) => ({ default: m.SupplierPage })))
+const Rentals = lazy(() => import('./pages/Rentals'))
+const RentalView = lazy(() => import('./pages/Rentals').then((m) => ({ default: m.RentalView })))
+const Papers = lazy(() => import('./pages/Papers'))
+const InspectionPage = lazy(() => import('./pages/Papers').then((m) => ({ default: m.InspectionPage })))
 const QuotePage = lazy(() => import('./public/QuotePage'))
 const BridalList = lazy(() => import('./pages/Bridal').then((m) => ({ default: m.BridalList })))
 const BridalView = lazy(() => import('./pages/Bridal').then((m) => ({ default: m.BridalView })))
@@ -81,9 +89,12 @@ function Inside({ boot }: { boot: Boot }) {
                   <Route path="day" element={<DayPage />} />
                   <Route path="customers" element={<Customers />} />
                   <Route path="customers/:id" element={<CustomerPage />} />
+                  <Route path="rentals" element={<Rentals />} />
+                  <Route path="rentals/:id" element={<RentalView />} />
                   {(boot.bridal || boot.bridal_files) && <><Route path="bridal" element={<BridalList />} /><Route path="bridal/new" element={<BridalForm />} /><Route path="bridal/:id" element={<BridalView />} /><Route path="bridal/:id/edit" element={<BridalForm />} /><Route path="visits" element={<Visits />} /></>}
                   {isBoss(boot) && boot.bridal && <Route path="bridal-setup" element={<BridalSetup />} />}
-                  {isBoss(boot) && <><Route path="services" element={<Services />} /><Route path="people" element={<People />} /><Route path="places" element={<Places />} /><Route path="products" element={<Products />} /></>}
+                  {isBoss(boot) && <><Route path="services" element={<Services />} /><Route path="people" element={<People />} /><Route path="places" element={<Places />} /></>}
+                  {isBoss(boot) && <><Route path="stock" element={<StockPage />} /><Route path="stock/:id" element={<GoodPage />} /><Route path="purchases/new" element={<PurchaseNew />} /><Route path="purchases/:id" element={<PurchaseView />} /><Route path="suppliers/:id" element={<SupplierPage />} /><Route path="papers" element={<Papers />} /><Route path="inspection" element={<InspectionPage />} /></>}
                   {isBoss(boot) && <><Route path="duty" element={<DutyPage />} /><Route path="quality" element={<QualityPage />} /></>}
                   {paysStaff(boot) && <><Route path="pay" element={<PayList />} /><Route path="pay/:id" element={<PayMember />} /></>}
                   {!isOwner(boot) && <Route path="my" element={<MyPay />} />}

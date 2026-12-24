@@ -13,6 +13,7 @@
 @theme {
   --color-*: initial;
   --color-white: #fff;
+  --color-black: #000;
   --color-brand: var(--brand);
   --color-deep: var(--brand-deep);
   --color-accent: var(--accent);

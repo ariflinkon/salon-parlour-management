@@ -44,8 +44,13 @@ export interface Service {
   prices: { length: string; level: string; price: number }[]
 }
 export interface Place { id: number; name: string; kind: 'chair' | 'room'; is_active: boolean; sort: number }
-export interface Product { id: number; name: string; barcode: string | null; price: number; is_active: boolean; stock: number }
+export type Unit = 'piece' | 'g' | 'ml'
+/** Quantities are thousandths of a unit. The stock here is what can be sold: whole packs that are still good. */
+export interface Product { id: number; name: string; barcode: string | null; price: number; is_active: boolean; purpose: 'sale' | 'work' | 'both'; unit: Unit; pack: number; stock: number; expired: boolean }
+export interface Use { product_id: number; name: string; unit: Unit; planned: number; used: number; reason: string | null; by_recipe: boolean; cost?: number }
 export interface Settings {
+  overuse: number
+  expiry_days: number
   receipt_size: '58' | '80' | 'a4'
   receipt_note: string | null
   discount_limit: { reception: number; manager: number }
@@ -83,6 +88,10 @@ export interface Boot {
   members: Member[]
   // Only for the counter: owner, manager, reception.
   settings: Settings
+  /** Services that wait for a product of which only expired stock is left, with its name. */
+  stopped: Record<number, string>
+  /** What somebody should look at: things not brought back, stock and papers. */
+  alerts: { rentals: number; stock?: number; papers?: number }
   slug: string
   share: boolean
   texts: Record<ShareEvent, string>
@@ -99,7 +108,7 @@ export interface Boot {
   tv_key: string
   package?: { name: string | null; trial: boolean; status: string | null; ends_at: number | null; url: string } | null
 }
-export type ShareEvent = 'confirm' | 'reminder' | 'receipt' | 'due' | 'quote' | 'instalment' | 'rate'
+export type ShareEvent = 'confirm' | 'reminder' | 'receipt' | 'due' | 'quote' | 'instalment' | 'rate' | 'rental'
 export interface Customer {
   id: number
   name: string
@@ -244,7 +253,7 @@ export interface BillHead {
   due: number
   was_offline: boolean
 }
-export interface BillLine { id: number; kind: 'service' | 'product' | 'travel' | 'fee'; name: string; qty: number; unit_price: number; discount: number; total: number; refunded: number; staff: { member_id: number; name: string; share: number }[]; redos?: { day: string; by: string; reason: string }[] }
+export interface BillLine { id: number; service_id?: number | null; uses?: Use[]; kind: 'service' | 'product' | 'travel' | 'fee' | 'rental'; name: string; qty: number; unit_price: number; discount: number; total: number; refunded: number; staff: { member_id: number; name: string; share: number }[]; redos?: { day: string; by: string; reason: string }[] }
 export interface Bill extends BillHead {
   booking_id: number | null
   discount_reason: string | null

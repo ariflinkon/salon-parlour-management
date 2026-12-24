@@ -104,6 +104,7 @@ class StockTest extends TestCase
         $service = $this->service($this->salon);
         $staff = $this->member($this->salon);
         $this->by($this->owner, 'PUT', "services/{$service->id}/recipe", ['rows' => [['product_id' => $colour->id, 'qty' => 60000]]])->assertOk();
+        $this->by($this->owner, 'GET', 'boot')->assertJsonPath("stopped.{$service->id}", 'Colour')->assertJsonPath('alerts.stock', 2);
         $this->sell($this->owner, [['service_id' => $service->id, 'staff' => [['member_id' => $staff->id]]]], [['method' => 'cash', 'amount' => 50000]])->assertStatus(409)->assertJsonPath('error.code', 'EXPIRED');
         $this->assertSame([['capital' => -80000, 'stock' => 80000], 0], [$this->accounts(), Tenant::for($this->salon, fn () => BillItem::count())]);
 

@@ -10,8 +10,11 @@ use App\Models\BridalFile;
 use App\Models\BridalPackage;
 use App\Models\Device;
 use App\Models\Member;
+use App\Models\Paper;
 use App\Models\Place;
 use App\Models\Product;
+use App\Models\RecipeItem;
+use App\Models\Rental;
 use App\Models\Salon;
 use App\Models\Service;
 use App\Models\ServiceCategory;
@@ -98,8 +101,7 @@ class SessionController extends Controller
                 'bridal' => $salon->has('bridal'), 'bridal_files' => BridalFile::exists(), 'areas' => Area::orderBy('name')->get(['id', 'name', 'charge', 'travel_min', 'is_active']),
                 'packages' => BridalPackage::orderBy('id')->get(['id', 'name', 'items', 'note', 'is_active']),
                 'places' => Place::orderBy('sort')->orderBy('id')->get(['id', 'name', 'kind', 'is_active', 'sort']),
-                'products' => $this->products(),
-            ];
+            ] + $this->shelf($member->hasRole('owner', 'manager'));
             isset($all['settings']['wallets']['qr']) && $all['settings']['wallets']['qr'] = url("media/{$salon->uuid}/{$all['settings']['wallets']['qr']}");
             // Only a salon that has an automatic channel hears that there are any.
             $auto = array_values(array_diff(array_keys($allowed), ['share']));
@@ -114,17 +116,30 @@ class SessionController extends Controller
         return response()->json($all);
     }
 
-    /** What can be sold is counted in whole packs that nobody has opened and that have not expired. @return array<int, array<string, mixed>> */
-    private function products(): array
+    /**
+     * What can be sold is counted in whole packs that nobody has opened and that have not expired. A service whose recipe needs something
+     * of which only expired stock is left cannot be billed; the counter knows it also without internet.
+     *
+     * @return array{products: list<array<string, mixed>>, stopped: array<int, string>, alerts: array<string, int>}
+     */
+    private function shelf(bool $boss): array
     {
-        $all = Stock::all(Tenant::branch()->id);
-        $loose = StockMove::where('branch_id', Tenant::branch()->id)->whereNull('batch_id')->groupBy('product_id')->selectRaw('product_id, sum(qty) as qty')->pluck('qty', 'product_id');
+        $branch = Tenant::branch()->id;
+        $all = Stock::all($branch);
+        $loose = StockMove::where('branch_id', $branch)->whereNull('batch_id')->groupBy('product_id')->selectRaw('product_id, sum(qty) as qty')->pluck('qty', 'product_id');
+        $soon = today()->addDays((int) Tenant::salon()->setting('expiry_days'));
+        [$rows, $only, $watch] = [[], [], 0];
+        foreach (Product::orderBy('name')->get() as $p) {
+            $sources = $all[$p->id] ?? collect();
+            [$old, $good] = $sources->partition(fn (array $s): bool => $s['until'] !== null && $s['until']->lt(today()));
+            $minus = min(0, (int) ($loose[$p->id] ?? 0));
+            $rows[] = $p->only('id', 'name', 'barcode', 'price', 'is_active', 'purpose', 'unit', 'pack') + ['stock' => 1000 * (int) floor(((int) $good->whereNull('container')->sum('left') + $minus) / 1000 / $p->pack), 'expired' => $old->whereNull('container')->isNotEmpty()];
+            $old->isNotEmpty() && $good->isEmpty() && $only[$p->id] = $p->name;
+            $watch += $sources->contains(fn (array $s): bool => $s['until'] !== null && $s['until']->lte($soon)) || ($p->is_active && $p->min_qty !== null && $good->sum('left') + $minus < $p->min_qty) ? 1 : 0;
+        }
 
-        return Product::orderBy('name')->get()->map(function (Product $p) use ($all, $loose): array {
-            [$old, $good] = ($all[$p->id] ?? collect())->whereNull('container')->partition(fn (array $s): bool => $s['until'] !== null && $s['until']->lt(today()));
-
-            return $p->only('id', 'name', 'barcode', 'price', 'is_active', 'purpose', 'unit', 'pack') + ['stock' => 1000 * (int) floor(((int) $good->sum('left') + min(0, (int) ($loose[$p->id] ?? 0))) / 1000 / $p->pack), 'expired' => $old->isNotEmpty()];
-        })->all();
+        return ['products' => $rows, 'stopped' => RecipeItem::whereIn('product_id', array_keys($only))->where('qty', '>', 0)->get()->mapWithKeys(fn (RecipeItem $r): array => [$r->service_id => $only[$r->product_id]])->all(),
+            'alerts' => ['rentals' => Rental::where('status', 'out')->whereDate('to_day', '<', today())->count()] + ($boss ? ['stock' => $watch, 'papers' => Paper::where('kind', '!=', 'receipt')->whereNotNull('expires_on')->whereDate('expires_on', '<=', today()->addDays(30))->count()] : [])];
     }
 
     /** A phone app keeps the key itself; a browser gets a cookie that scripts cannot read. @param array<string, mixed> $body */

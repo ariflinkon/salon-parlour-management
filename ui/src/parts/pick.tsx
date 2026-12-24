@@ -61,7 +61,7 @@ export function ServicePick({ picked, onPick, onProduct, tall }: { picked: numbe
   const [text, setText] = useState('')
   const [category, setCategory] = useState<number | 'products' | null>(null)
   const services = useMemo(() => boot.services.filter((s) => s.is_active), [boot.services])
-  const products = onProduct ? boot.products.filter((p) => p.is_active) : []
+  const products = onProduct ? boot.products.filter((p) => p.is_active && p.purpose !== 'work') : []
   const q = latin(text).trim().toLowerCase()
   const fits = (x: { name: string; name_en?: string | null; barcode?: string | null }) => !q || [x.name, x.name_en, x.barcode].some((t) => t && latin(t).toLowerCase().includes(q))
   const cats = boot.categories.filter((c) => services.some((s) => s.category_id === c.id))
@@ -73,7 +73,7 @@ export function ServicePick({ picked, onPick, onProduct, tall }: { picked: numbe
       <div className="relative border-b border-line">
         <Search size={18} aria-hidden className="absolute top-1/2 left-3 -translate-y-1/2 text-soft" />
         <input type="search" value={text} onChange={(e) => setText(e.target.value)} aria-label={tr('সার্ভিস খুঁজুন', 'Search services')} placeholder={onProduct ? tr('সার্ভিস বা পণ্য খুঁজুন', 'Search services or products') : tr('সার্ভিস খুঁজুন', 'Search services')} className="min-h-11 w-full bg-transparent pr-3 pl-10 -outline-offset-2"
-          onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const hit = products.find((p) => p.barcode && p.barcode === latin(text).trim()); if (hit) { onProduct?.(hit); setText('') } else if (shown[0]?.rows.length === 1) { onPick(shown[0].rows[0]!); setText('') } }} />
+          onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const hit = products.find((p) => p.barcode && p.barcode === latin(text).trim()); if (hit && !(hit.expired && hit.stock <= 0)) { onProduct?.(hit); setText('') } else if (shown[0]?.rows.length === 1) { onPick(shown[0].rows[0]!); setText('') } }} />
       </div>
       <div className="flex gap-4 overflow-x-auto border-b border-line px-3 [scrollbar-width:none]">
         {tab(null, tr('সব', 'All'))}{cats.map((c) => tab(c.id, named(c)))}{products.length > 0 && tab('products', tr('পণ্য', 'Products'))}
@@ -96,7 +96,7 @@ export function ServicePick({ picked, onPick, onProduct, tall }: { picked: numbe
         ))}
         {goods.length > 0 && <div>
           {category === null && <p className="bg-ground px-3 py-1 text-xs font-semibold text-accent">{tr('পণ্য', 'Products')}</p>}
-          {goods.map((p) => <button key={p.id} type="button" onClick={() => onProduct!(p)} className="flex min-h-11 w-full items-center gap-3 border-b border-line px-3 text-left last:border-b-0 hover:bg-wash"><span className="grow font-medium">{p.name}</span><span className="text-sm">{taka(p.price)}</span><Plus size={18} className="text-accent" aria-hidden /></button>)}
+          {goods.map((p) => <button key={p.id} type="button" disabled={p.expired && p.stock <= 0} onClick={() => onProduct!(p)} className="flex min-h-11 w-full items-center gap-3 border-b border-line px-3 text-left last:border-b-0 enabled:hover:bg-wash disabled:opacity-70"><span className="grow font-medium">{p.name}{p.stock <= 0 && <span className={cx('ml-2 text-sm font-normal', p.expired ? 'text-bad' : 'text-wait')}>{p.expired ? tr('মেয়াদ শেষ', 'Expired') : tr('স্টকে নেই', 'Not in stock')}</span>}</span><span className="text-sm">{taka(p.price)}</span><Plus size={18} className="text-accent" aria-hidden /></button>)}
         </div>}
         {!shown.length && !goods.length && <p className="px-3 py-6 text-center text-sm text-soft">{tr('এই নামে কিছু পাওয়া যায়নি।', 'Nothing with this name.')}</p>}
       </div>

@@ -46,7 +46,7 @@ Commit `public/build` together with a change in `ui/`. GitHub checks that they b
 | Bookings outside the working hours? | The counter may, the online page may not. |
 | A booking is dragged to another person and its chair is taken then | Another free chair of the same kind is taken, and the message names it. On the chair view the chair stays as chosen. |
 | Selling below the list price | Counts toward the discount limit of the role. The owner has no limit. |
-| Stock below zero | Allowed and shown in red. A sale at the counter does not stop because a delivery was not entered. |
+| Stock below zero | Allowed and shown in red as long as nothing at all was entered: a sale at the counter does not stop because a delivery was not written down. The delivery then settles it, with its cost. |
 | A bill made offline | Keeps its own time, up to one week back, and gets its number when it arrives. It counts for whoever is signed in when it is sent. |
 | An offline booking whose time was taken meanwhile | Stays under "পাঠানো বাকি" with the reason, until a person gives another time or deletes it. |
 | The same TrxID twice | Refused. |
@@ -81,3 +81,17 @@ Commit `public/build` together with a change in `ui/`. GitHub checks that they b
 | Rating | One for each bill, within 30 days, by a link without prices. It cannot be changed. Staff do not see it. |
 | Work is done again | It is written on the bill with a reason, and the owner decides whether the commission moves to whoever did it again. |
 | "Came back" | Customers with a later bill on another day, by the person who had served them. |
+| How is stock counted? | In pieces, grams or millilitres, to a thousandth. Selling always takes whole, unopened packs. The unit and the size of a pack stay once stock was entered. |
+| Which goods go out first? | The batch that expires first. For work an open pack goes before a closed one, and the next pack is opened by itself. |
+| Until when is an open pack good? | The earlier of the expiry of the batch and the day it was opened plus the days good after opening. |
+| Only expired goods are left | Neither sold nor used, online or offline, whatever the role. An offline bill is judged by its own day. |
+| What did a service cost? | The cost of the very batches that went into it. The last of a batch takes the rest of its price, so nothing is lost by rounding. |
+| Who weighs? | Nobody has to: the bill uses the recipe. Staff may weigh at the end of the work, and the counter may correct it on the bill. |
+| Much more was used than the recipe says | Above 20 % (changeable) it needs a reason and is listed for the owner. |
+| A bill with weighed colour is voided | The colour is gone, so the weighed amount waits for the next bill. What was only taken by recipe goes back. |
+| Transport and discount of a purchase | Shared over its goods by price, so that the cost of a service is right. |
+| A purchase was wrong | It can be voided until something of it was sold, used or opened. Money already paid stays as credit with the supplier. |
+| Rent and deposit | The rent is income when the things are handed out. The deposit is a debt until they are back; damage is taken from it, and more than it becomes a due bill. |
+| One thing rented twice | Refused by the database for each day. Coming back early frees the days from tomorrow. |
+| Who sees what goods cost? | The owner and the manager. Reception sees what is in stock and does the rentals; staff see only names for weighing. |
+| Pictures of receipts and licences | Encrypted, and part of the storage of the package. The menu warns 30 days before a licence ends. |

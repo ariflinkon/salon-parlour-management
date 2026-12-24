@@ -11,7 +11,7 @@ import { HoursEdit, hoursRight } from '../parts/HoursEdit'
 import { Bar, Body } from '../parts/Shell'
 import { Area, Ask, Button, Check, Choice, Empty, Field, Input, Loaded, Money, Part, Row, Rows, Select, Sheet, Tabs, useToast, useWork, Whole } from '../parts/ui'
 
-const TABS = () => [['salon', tr('পার্লার', 'Salon')], ['hours', tr('সময়সূচি', 'Hours')], ['online', tr('অনলাইন বুকিং', 'Online booking')], ['bill', tr('বিল ও রসিদ', 'Bills')], ['staff', tr('কর্মচারী', 'Staff')], ['devices', tr('ডিভাইস ও টিভি', 'Devices and TV')], ['log', tr('কাজের রেকর্ড', 'Record')]] as const
+const TABS = () => [['salon', tr('পার্লার', 'Salon')], ['hours', tr('সময়সূচি', 'Hours')], ['online', tr('অনলাইন বুকিং', 'Online booking')], ['bill', tr('বিল ও রসিদ', 'Bills')], ['staff', tr('কর্মচারী', 'Staff')], ['stock', tr('স্টক', 'Stock')], ['devices', tr('ডিভাইস ও টিভি', 'Devices and TV')], ['log', tr('কাজের রেকর্ড', 'Record')]] as const
 
 export default function SettingsPage() {
   const [query, setQuery] = useSearchParams()
@@ -20,7 +20,7 @@ export default function SettingsPage() {
     <>
       <Bar title={tr('সেটিংস', 'Settings')} />
       <Tabs label={tr('সেটিংসের ভাগ', 'Parts of the settings')} value={tab} onChange={(key) => setQuery({ tab: key }, { replace: true })} tabs={TABS() as readonly (readonly [string, string])[]} />
-      <Body><div className="max-w-2xl">{{ salon: <Salon />, hours: <HoursTab />, online: <Online />, bill: <BillTab />, staff: <StaffTab />, devices: <Devices />, log: <Log /> }[tab] ?? <Salon />}</div></Body>
+      <Body><div className="max-w-2xl">{{ salon: <Salon />, hours: <HoursTab />, online: <Online />, bill: <BillTab />, staff: <StaffTab />, stock: <StockTab />, devices: <Devices />, log: <Log /> }[tab] ?? <Salon />}</div></Body>
     </>
   )
 }
@@ -193,6 +193,21 @@ function StaffTab() {
   )
 }
 
+function StockTab() {
+  const s = useBoot().settings
+  const [busy, save] = useSave()
+  const [row, setRow] = useState({ overuse: (s.overuse / 100) as number | null, days: s.expiry_days as number | null })
+  return (
+    <Part title={tr('স্টকের সতর্কতা', 'Warnings of the stock')}>
+      <div className="space-y-4">
+        <Field label={tr('রেসিপির চেয়ে শতকরা কত বেশি লাগলে কারণ লিখতে হবে', 'Percent above the recipe that needs a reason')} hint={tr('২০ দিলে ৬০ গ্রামের জায়গায় ৭২ গ্রাম পর্যন্ত কারণ লাগবে না।', 'With 20, up to 72 g instead of 60 g needs none.')}><Whole value={row.overuse} onChange={(overuse) => setRow({ ...row, overuse })} /></Field>
+        <Field label={tr('মেয়াদ শেষ হওয়ার কত দিন আগে জানাবে', 'Days before the expiry to tell you')}><Whole value={row.days} onChange={(days) => setRow({ ...row, days })} /></Field>
+        <Save busy={busy} disabled={row.overuse === null || row.overuse > 100 || !row.days || row.days > 365} onClick={() => save(() => put('settings', { overuse: row.overuse! * 100, expiry_days: row.days }))} />
+      </div>
+    </Part>
+  )
+}
+
 interface Device { id: number; name: string; member: string | null; seen_at: string | null }
 function Devices() {
   const boot = useBoot()
@@ -241,6 +256,8 @@ function Log() {
     'commission.rate': tr('কমিশনের হার দিয়েছেন', 'Set a commission rate'), 'commission.target': tr('টার্গেট দিয়েছেন', 'Set a target'), 'pay.terms': tr('বেতন ঠিক করেছেন', 'Set a salary'), 'pay.bonus': tr('বোনাস লিখেছেন', 'Added a bonus'), 'pay.extra': tr('বাড়তি টাকা লিখেছেন', 'Added something extra'), 'pay.cut': tr('বেতন থেকে কাটা লিখেছেন', 'Took something off the wages'),
     'slip.approve': tr('বেতন অনুমোদন করেছেন', 'Approved the wages'), 'slip.void': tr('বেতনের স্লিপ বাতিল করেছেন', 'Voided a pay slip'), 'staff.salary': tr('বেতন দিয়েছেন', 'Paid wages'), 'staff.advance': tr('কর্মচারীর অগ্রিম লিখেছেন', 'Recorded a staff advance'), 'staff.tips': tr('টিপস বুঝিয়ে দিয়েছেন', 'Handed over tips'), 'staff.undo': tr('কর্মচারীর পেমেন্ট ফিরিয়ে নিয়েছেন', 'Took back a staff payment'),
     'attendance.change': tr('হাজিরা বদলেছেন', 'Changed attendance'), 'attendance.clear': tr('হাজিরা মুছেছেন', 'Cleared attendance'), 'leave.approved': tr('ছুটি দিয়েছেন', 'Approved leave'), 'leave.refused': tr('ছুটি দেননি', 'Refused leave'), 'leave.dropped': tr('ছুটি তুলে নিয়েছেন', 'Dropped a leave'), 'work.redo': tr('আবার করা কাজ লিখেছেন', 'Recorded work done again'),
+    'stock.waste': tr('স্টক থেকে বাদ দিয়েছেন', 'Took off the shelf'), 'stock.count': tr('স্টক গুনে মিলিয়েছেন', 'Counted the stock'), 'stock.expiry': tr('মেয়াদের তারিখ বদলেছেন', 'Changed an expiry date'), 'product.price': tr('পণ্যের দাম বদলেছেন', 'Changed the price of a product'), 'purchase.void': tr('কেনাকাটা বাতিল করেছেন', 'Voided a purchase'), 'supplier.undo': tr('সাপ্লায়ারের পেমেন্ট ফিরিয়ে নিয়েছেন', 'Took back a payment to a supplier'),
+    'recipe.change': tr('রেসিপি বদলেছেন', 'Changed a recipe'), 'rental.charge': tr('ভাড়ার জামানত থেকে কেটেছেন', 'Charged for a rental'), 'paper.delete': tr('কাগজ মুছেছেন', 'Deleted a paper'),
     'settings.commission_on': tr('কমিশনের নিয়ম বদলেছেন', 'Changed the rule of commission'), 'settings.manager_pay': tr('ম্যানেজারের বেতন দেখার অনুমতি বদলেছেন', 'Changed whether a manager sees wages') })[a] ?? a
   return <Part title={tr('টাকা, বাতিল ও নিরাপত্তার কাজ', 'Money, voids and security')}><Loaded query={query}>{({ rows }) => rows.length ? <ul className="divide-y divide-line border-y border-line bg-white">{rows.map((r) => <li key={r.id} className="px-4 py-2 leading-snug"><span className="font-medium">{r.who ?? tr('সিস্টেম', 'System')}</span> {word(r.action)} {r.subject && <span className="text-accent">{/^\d{11}$/.test(latin(r.subject)) ? phone(r.subject) : num(r.subject)}</span>}<span className="block text-sm text-soft">{date(r.at.slice(0, 10))}, {clock(r.at)}{typeof r.details?.reason === 'string' && ` · ${r.details.reason}`}</span></li>)}</ul> : <Empty title={tr('এখনো কোনো রেকর্ড নেই', 'Nothing yet')} />}</Loaded></Part>
 }

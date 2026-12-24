@@ -1,4 +1,5 @@
 import { getLang, tr } from './i18n'
+import type { Unit } from './types'
 
 const BN = '০১২৩৪৫৬৭৮৯'
 
@@ -25,6 +26,15 @@ export const asInput = (amount: number | null) => (amount === null ? '' : num(am
 export function whole(text: string): number | null {
   const clean = latin(text).trim()
   return /^\d{1,9}$/.test(clean) ? parseInt(clean, 10) : null
+}
+
+/** Thousandths of a unit as people say it: 62500 of g is 62.5 grams. */
+export const amount = (qty: number, unit: Unit) => `${qty < 0 ? '−' : ''}${num(Math.abs(qty) / 1000)}${unit === 'piece' ? tr('টি', ' pcs') : ' ' + unitWord(unit)}`
+export const unitWord = (unit: Unit) => ({ piece: tr('টি', 'pcs'), g: tr('গ্রাম', 'g'), ml: tr('মি.লি.', 'ml') })[unit]
+/** Text of a quantity as thousandths, or null. */
+export function thousandths(text: string): number | null {
+  const clean = latin(text).replace(/[,\s]/g, '')
+  return /^\d{1,7}(\.\d{0,3})?$/.test(clean) ? Math.round(parseFloat(clean) * 1000) : null
 }
 
 // ---------------------------------------------------------------- time. The server speaks the local time of the salon: "2026-12-24T14:30".

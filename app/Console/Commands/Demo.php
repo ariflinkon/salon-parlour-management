@@ -13,13 +13,18 @@ use App\Models\Customer;
 use App\Models\Deposit;
 use App\Models\Leave;
 use App\Models\Member;
+use App\Models\Paper;
 use App\Models\PayTerm;
 use App\Models\Place;
 use App\Models\Product;
+use App\Models\ProductUse;
+use App\Models\RecipeItem;
+use App\Models\Rental;
+use App\Models\RentalItem;
 use App\Models\Salon;
 use App\Models\Service;
 use App\Models\Shift;
-use App\Models\StockMove;
+use App\Models\Supplier;
 use App\Models\TargetPlan;
 use App\Models\Token;
 use App\Models\Waiting;
@@ -27,11 +32,15 @@ use App\Services\Billing;
 use App\Services\Bookings;
 use App\Services\Bridal;
 use App\Services\Duty;
+use App\Services\Materials;
 use App\Services\Payroll;
 use App\Services\Planner;
+use App\Services\Purchasing;
 use App\Services\Quality;
 use App\Services\Queue;
+use App\Services\Renting;
 use App\Services\Setup;
+use App\Services\Stock;
 use App\Support\Tenant;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
@@ -102,10 +111,7 @@ class Demo extends Command
                 }
             }
         }
-        foreach ($kind === 'ladies' ? [['হেয়ার সিরাম ৫০ মিলি', 65000, 14], ['সালফেট-ফ্রি শ্যাম্পু', 85000, 9], ['সানস্ক্রিন SPF 50', 95000, 6], ['নেইল পলিশ', 25000, 22]] : [['হেয়ার জেল', 35000, 18], ['দাড়ির তেল', 45000, 11], ['আফটার শেভ', 40000, 7]] as [$name, $price, $stock]) {
-            $product = Product::create(['name' => $name, 'price' => $price]);
-            StockMove::create(['branch_id' => $branch->id, 'product_id' => $product->id, 'qty' => $stock * 1000, 'kind' => 'in', 'note' => 'শুরুর স্টক', 'created_by' => $owner->id]);
-        }
+        $this->shelf($kind);
         $customers = [];
         foreach (self::CUSTOMERS[$kind] as $n => $name) {
             $customers[] = Customer::create(['name' => $name, 'phone' => sprintf('0171100%04d', 101 + $n), 'gender' => $kind === 'ladies' ? 'female' : 'male']);
@@ -118,6 +124,79 @@ class Demo extends Command
         }
         $this->today($branch, $customers);
         $this->staff($branch);
+        $this->care($branch, $kind, $customers);
+    }
+
+    /** name, purpose, unit, pack, open days, warn below (units), selling price, packs bought, cost of them, expires in days, country */
+    private const GOODS = [
+        'ladies' => [
+            ['হেয়ার সিরাম ৫০ মিলি', 'sale', 'piece', 1, null, 5, 65000, 14, 588000, 400, 'ভারত'], ['সালফেট-ফ্রি শ্যাম্পু', 'sale', 'piece', 1, null, 4, 85000, 9, 522000, 520, 'থাইল্যান্ড'], ['সানস্ক্রিন SPF 50', 'sale', 'piece', 1, null, 8, 95000, 6, 402000, 24, 'কোরিয়া'], ['নেইল পলিশ', 'sale', 'piece', 1, null, 6, 25000, 22, 330000, 700, 'চীন'],
+            ['হেয়ার কালার, ন্যাচারাল ব্ল্যাক', 'work', 'g', 100, 60, 300, 0, 12, 600000, 480, 'ইতালি'], ['ডেভেলপার ২০ ভলিউম', 'work', 'ml', 1000, 180, 500, 0, 4, 220000, 420, 'ইতালি'], ['রিবন্ডিং ক্রিম', 'work', 'g', 500, 45, 500, 0, 5, 900000, 300, 'থাইল্যান্ড'], ['কেরাটিন লোশন', 'work', 'ml', 500, 90, 250, 0, 3, 960000, 26, 'ব্রাজিল'],
+            ['গোল্ড ফেসিয়াল কিট', 'work', 'piece', 1, null, 4, 0, 14, 630000, 210, 'ভারত'], ['ক্লিনজিং ক্রিম', 'both', 'g', 200, 90, 400, 45000, 12, 300000, 350, 'বাংলাদেশ'], ['ওয়াক্স', 'work', 'g', 700, 120, 700, 0, 5, 240000, 600, 'বাংলাদেশ'], ['ম্যাসাজ অয়েল', 'work', 'ml', 500, 180, 500, 0, 4, 140000, 500, 'বাংলাদেশ'],
+        ],
+        'gents' => [
+            ['হেয়ার জেল', 'both', 'g', 150, 180, 450, 35000, 18, 378000, 400, 'ভারত'], ['দাড়ির তেল', 'sale', 'piece', 1, null, 4, 45000, 11, 308000, 330, 'বাংলাদেশ'], ['আফটার শেভ', 'both', 'ml', 100, 365, 300, 40000, 12, 300000, 500, 'বাংলাদেশ'], ['শেভিং ফোম', 'work', 'g', 400, 120, 800, 0, 6, 150000, 25, 'তুরস্ক'], ['চুলের কালার, কালো', 'work', 'g', 60, 30, 240, 0, 22, 440000, 450, 'কোরিয়া'], ['ফেসিয়াল ক্রিম', 'work', 'g', 250, 90, 500, 0, 7, 315000, 280, 'ভারত'],
+        ],
+    ];
+
+    /** service => product => units */
+    private const RECIPES = [
+        'ladies' => ['ফুল হেয়ার কালার' => ['হেয়ার কালার, ন্যাচারাল ব্ল্যাক' => ['' => 60, 'short' => 40, 'long' => 90, 'extra' => 120], 'ডেভেলপার ২০ ভলিউম' => ['' => 90, 'short' => 60, 'long' => 135, 'extra' => 180]], 'রুট টাচ-আপ' => ['হেয়ার কালার, ন্যাচারাল ব্ল্যাক' => ['' => 30], 'ডেভেলপার ২০ ভলিউম' => ['' => 45]],
+            'রিবন্ডিং' => ['রিবন্ডিং ক্রিম' => ['' => 150, 'short' => 100, 'long' => 220, 'extra' => 300]], 'কেরাটিন ট্রিটমেন্ট' => ['কেরাটিন লোশন' => ['' => 80, 'short' => 50, 'long' => 120, 'extra' => 160]], 'গোল্ড ফেসিয়াল' => ['গোল্ড ফেসিয়াল কিট' => ['' => 1], 'ক্লিনজিং ক্রিম' => ['' => 15]],
+            'ক্লিনজিং ফেসিয়াল' => ['ক্লিনজিং ক্রিম' => ['' => 25]], 'হাত ওয়াক্সিং' => ['ওয়াক্স' => ['' => 40]], 'পা ওয়াক্সিং' => ['ওয়াক্স' => ['' => 80]], 'তেল ম্যাসাজ' => ['ম্যাসাজ অয়েল' => ['' => 30]]],
+        'gents' => ['শেভ' => ['শেভিং ফোম' => ['' => 12], 'আফটার শেভ' => ['' => 3]], 'চুলের কালার' => ['চুলের কালার, কালো' => ['' => 40]], 'দাড়ির কালার' => ['চুলের কালার, কালো' => ['' => 15]], 'ফেসিয়াল' => ['ফেসিয়াল ক্রিম' => ['' => 25]]],
+    ];
+
+    /** Suppliers, one big purchase before the first bill, and what every service takes. */
+    private function shelf(string $kind): void
+    {
+        $suppliers = [
+            Supplier::create(['name' => 'রূপসী ট্রেডার্স', 'phone' => '01700000011', 'address' => '৩৪ চকবাজার, ঢাকা', 'is_active' => true]),
+            Supplier::create(['name' => 'নিউ কসমেটিকস কর্নার', 'phone' => '01700000012', 'address' => 'দোকান ১৮, নিউ মার্কেট, ঢাকা', 'is_active' => true]),
+        ];
+        $lines = [];
+        foreach (self::GOODS[$kind] as $n => [$name, $purpose, $unit, $pack, $open, $min, $price, $packs, $cost, $days, $country]) {
+            $product = Product::create(['name' => $name, 'price' => $price, 'purpose' => $purpose, 'unit' => $unit, 'pack' => $pack, 'open_days' => $open, 'min_qty' => $min * 1000, 'country' => $country, 'importer' => $n === 1 ? null : ($country === 'বাংলাদেশ' ? 'ডেমো কসমেটিকস লিমিটেড, গাজীপুর' : 'ডেমো ইমপোর্ট হাউস, ঢাকা'), 'approval' => $n % 3 === 0 ? 'DEMO-'.(1040 + $n) : null]);
+            $lines[$purpose === 'sale' ? 0 : 1][] = ['product_id' => $product->id, 'packs' => $packs, 'cost' => $cost, 'code' => 'L'.(2600 + 7 * $n), 'expires_on' => today()->addDays($days)->format('Y-m-d')];
+        }
+        foreach ($lines as $n => $items) {
+            $total = array_sum(array_column($items, 'cost'));
+            app(Purchasing::class)->buy(['uuid' => (string) Str::uuid(), 'supplier_id' => $suppliers[$n]->id, 'day' => today()->subDays((int) $this->option('days') + 6 + $n)->format('Y-m-d'), 'invoice' => (string) (8120 + 31 * $n), 'extra' => $n ? 50000 : 0, 'note' => null, 'items' => $items,
+                'paid' => ['method' => $n ? 'bank' : 'cash', 'amount' => $n ? intdiv($total, 200000) * 100000 : $total, 'trx' => null]]);
+        }
+        $products = Product::pluck('id', 'name');
+        foreach (Service::whereIn('name', array_keys(self::RECIPES[$kind]))->get() as $service) {
+            foreach (self::RECIPES[$kind][$service->name] as $name => $amounts) {
+                foreach ($amounts as $length => $qty) {
+                    RecipeItem::create(['service_id' => $service->id, 'product_id' => $products[$name], 'length' => $length, 'qty' => $qty * 1000]);
+                }
+            }
+        }
+    }
+
+    /** What needs a look: something expired, a licence that runs out, too much colour, and things for rent. @param list<Customer> $customers */
+    private function care(Branch $branch, string $kind, array $customers): void
+    {
+        $day = today()->format('Y-m-d');
+        $old = Product::where('name', $kind === 'ladies' ? 'সানস্ক্রিন SPF 50' : 'দাড়ির তেল')->first();
+        app(Stock::class)->receive($old, $branch->id, 2000, 90000, today()->subDays(20)->format('Y-m-d'), ['code' => 'K0911', 'expires_on' => today()->subDays(4)->format('Y-m-d')], 'in', 'আগে থেকে ছিল');
+        Paper::create(['uuid' => (string) Str::uuid(), 'kind' => 'trade', 'number' => 'TRAD/DEMO/004512', 'expires_on' => today()->addDays(23)->format('Y-m-d')]);
+        Paper::create(['uuid' => (string) Str::uuid(), 'kind' => 'fire', 'number' => 'FS-DEMO-771', 'expires_on' => today()->addMonths(7)->format('Y-m-d')]);
+        $over = ProductUse::with('billItem.bill')->whereHas('product', fn ($q) => $q->where('unit', 'g'))->where('planned', '>=', 25000)->whereNotNull('bill_item_id')->orderByDesc('planned')->first();
+        $over && app(Materials::class)->forBillItem($over->billItem, [['product_id' => $over->product_id, 'used' => intdiv($over->planned * 14, 10000) * 1000 + 5000, 'reason' => $kind === 'ladies' ? 'চুল খুব ঘন ছিল' : 'দুবার লাগাতে হয়েছে']]);
+        if ($kind !== 'ladies') {
+            return;
+        }
+        $things = [];
+        foreach ([['jewellery', 'কুন্দন সেট, লাল', 'J-01', null, 250000, 500000, 2200000], ['jewellery', 'গোল্ড প্লেটেড টিকলি ও ঝুমকা', 'J-02', null, 100000, 200000, 800000], ['jewellery', 'মুক্তার সেট', 'J-03', null, 180000, 400000, 1500000], ['dress', 'মেরুন লেহেঙ্গা', 'D-01', 'M', 600000, 1000000, 3500000], ['dress', 'বউভাতের গাউন, আইভরি', 'D-02', 'L', 450000, 800000, 2600000]] as [$type, $name, $code, $size, $price, $deposit, $value]) {
+            $things[] = RentalItem::create(['branch_id' => $branch->id, 'kind' => $type, 'name' => $name, 'code' => $code, 'size' => $size, 'price' => $price, 'deposit' => $deposit, 'value' => $value, 'is_active' => true]);
+        }
+        $rent = fn (int $customer, array $which, int $from, int $to): Rental => app(Renting::class)->book($customers[$customer], ['uuid' => (string) Str::uuid(), 'from_day' => today()->addDays($from)->format('Y-m-d'), 'to_day' => today()->addDays($to)->format('Y-m-d'), 'deposit' => array_sum(array_map(fn (int $n): int => $things[$n]->deposit, $which)),
+            'items' => array_map(fn (int $n): array => ['rental_item_id' => $things[$n]->id, 'price' => $things[$n]->price], $which)]);
+        $out = fn (Rental $r) => app(Renting::class)->handOut($r, ['payments' => [['method' => 'cash', 'amount' => $r->charge]], 'deposit' => ['method' => 'cash', 'amount' => $r->deposit]]);
+        $out($rent(4, [2], -3, -1));
+        $out($rent(6, [1, 4], -1, 1));
+        $rent(7, [0, 3], 9, 11);
     }
 
     /** @param list<Customer> $customers */

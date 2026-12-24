@@ -16,6 +16,8 @@ export const billText = (boot: Boot, event: 'receipt' | 'due', b: BillHead & { i
 
 export const rateText = (boot: Boot, name: string | undefined, code: string) => fill(boot.texts.rate, { ...salonOf(boot), name: name ?? 'গ্রাহক', link: `${BASE || location.origin}/r/${code}` })
 
+export const rentalText = (boot: Boot, r: { name: string; items: string[]; day: string; held: number }) => fill(boot.texts.rental, { ...salonOf(boot), name: r.name, items: r.items.join(', '), day: `${dayName(weekday(r.day))}, ${date(r.day)}`, held: r.held ? `\nজামানত জমা আছে ${taka(r.held)}।` : '' })
+
 const EVENT: Record<EventKind, string> = { trial: 'ট্রায়াল', mehedi: 'মেহেদি', holud: 'হলুদ', akd: 'আকদ', wedding: 'বিয়ে', reception: 'বউভাত', other: 'অনুষ্ঠান' }
 export const quoteLink = (f: { code: string }) => `${BASE || location.origin}/q/${f.code}`
 export const fileText = (boot: Boot, event: 'quote' | 'instalment', f: BridalFile) => {
