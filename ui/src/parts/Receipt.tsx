@@ -81,12 +81,20 @@ export function GiftPaper({ card: c }: { card: GiftCard }) {
 
 /** The place for what is printed: it stands beside the app, and on paper it is all there is. */
 export function usePrint() {
-  const [place] = useState(() => { let d = document.getElementById('print'); if (!d) { d = document.createElement('div'); d.id = 'print'; document.body.append(d) } return d })
-  const print = (page: string, margin = '0') => {
+  const [place] = useState(() => document.createElement('div'))
+  useEffect(() => {
+    let all = document.getElementById('print')
+    if (!all) { all = document.createElement('div'); all.id = 'print'; document.body.append(all) }
+    all.append(place)
+    return () => place.remove()
+  }, [place])
+  /** Only what this place holds is printed, though the page may have more papers. A phone goes on at once, so `done` waits for the printer. */
+  const print = (page: string, margin = '0', done?: () => void) => {
     const style = document.createElement('style')
     style.textContent = `@page { size: ${page}; margin: ${margin} }`
     document.head.append(style)
-    window.addEventListener('afterprint', () => style.remove(), { once: true })
+    place.dataset.now = ''
+    window.addEventListener('afterprint', () => { style.remove(); delete place.dataset.now; done?.() }, { once: true })
     window.print()
   }
   return [place, print] as const

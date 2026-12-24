@@ -24,7 +24,7 @@ class CustomerController extends Controller
     {
         $text = trim($request->validate(['q' => 'nullable|string|max:60', 'page' => 'nullable|integer|min:1'])['q'] ?? '');
         $digits = preg_replace('/\D/', '', strtr($text, ['০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9']));
-        $rows = Customer::withCount(['bookings as visits' => fn ($q) => $q->where('status', 'done')])->withMax(['bookings as last_visit' => fn ($q) => $q->where('status', 'done')], 'day')
+        $rows = Customer::withCount(['bills as visits' => fn ($q) => $q->where('status', 'issued')])->withMax(['bills as last_visit' => fn ($q) => $q->where('status', 'issued')], 'day')
             ->when($text !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', self::like($text))->when(strlen($digits) >= 3, fn ($q) => $q->orWhere('phone', 'like', self::like($digits)))))
             ->when($text === '', fn ($q) => $q->orderByDesc('id'))->when($text !== '', fn ($q) => $q->orderBy('name'))->paginate(30);
 
@@ -38,7 +38,7 @@ class CustomerController extends Controller
 
         return response()->json(['customer' => Show::customer($customer) + [
             'advance' => $customer->advance(), 'due' => $bills->sum(fn ($bill) => $bill->due()), 'spent' => $bills->sum(fn ($bill) => $bill->total - $bill->refunded()),
-            'no_shows' => $customer->bookings()->where('status', 'no_show')->count(), 'files' => BridalFile::where('customer_id', $customer->id)->orderByDesc('id')->get(['id', 'number', 'status']), 'visits' => $customer->bookings()->where('status', 'done')->count(),
+            'no_shows' => $customer->bookings()->where('status', 'no_show')->count(), 'files' => BridalFile::where('customer_id', $customer->id)->orderByDesc('id')->get(['id', 'number', 'status']), 'visits' => $bills->count(),
             'points' => $customer->points(), 'referred_by' => $customer->referred_by ? Customer::find($customer->referred_by, ['id', 'name']) : null, 'care' => $customer->care,
             'passes' => $customer->passes()->with('items.service', 'moves')->orderByDesc('id')->limit(30)->get()->map(ClubController::pass(...))->all(),
             'formulas' => Formula::with('maker')->where('customer_id', $customer->id)->orderByDesc('day')->orderByDesc('id')->limit(50)->get()->map(fn (Formula $f): array => ['id' => $f->id, 'service_id' => $f->service_id, 'day' => $f->day->format('Y-m-d'), 'text' => $f->text, 'by' => $f->maker->name])->all(),

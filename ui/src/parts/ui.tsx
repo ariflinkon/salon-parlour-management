@@ -228,7 +228,8 @@ export function Loaded<T>({ query, children }: { query: { data: T | undefined; e
 export function Part({ title, extra, children }: { title: ReactNode; extra?: ReactNode; children: ReactNode }) {
   return <section className="mb-7"><div className="mb-2 flex min-h-9 items-end justify-between gap-3"><h2 className="text-lg">{title}</h2>{extra}</div>{children}</section>
 }
-const show = (tab: HTMLElement | null) => tab?.scrollIntoView({ block: 'nearest', inline: 'center' })
+/** Brings the open tab or menu entry into view. */
+export const show = (tab: HTMLElement | null) => tab?.scrollIntoView({ block: 'nearest', inline: 'center' })
 /** The parts of one page. The address keeps which one is open. */
 export function Tabs<T extends string>({ value, onChange, tabs, label }: { value: T; onChange: (tab: T) => void; tabs: readonly (readonly [T, ReactNode])[]; label: string }) {
   return (

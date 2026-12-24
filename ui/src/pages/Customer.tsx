@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { CalendarPlus, Images, MessageCircle, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { CalendarPlus, MessageCircle, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router'
 import { del, get, post, put, uuid } from '../lib/api'
@@ -334,9 +334,9 @@ export function Gallery() {
     <>
       <Bar title={tr('প্রচারের গ্যালারি', 'Promotion gallery')} />
       <Body>
-        <p className="mb-5 max-w-2xl text-soft">{tr('শুধু যেসব ছবির জন্য কাস্টমার প্রচারের অনুমতি দিয়েছেন সেগুলোই এখানে আছে। যেগুলো বাছবেন সেগুলো অনলাইন বুকিং পেজে দেখা যাবে।', 'Only pictures the customer allowed for promotion are here. Those you choose are shown on the booking page.')}</p>
+        <p className="mb-5 max-w-2xl text-soft">{tr('শুধু যেসব ছবির জন্য কাস্টমার প্রচারের অনুমতি দিয়েছেন সেগুলোই এখানে আছে। ছবিতে চাপ দিয়ে ঠিক করুন কোনটি অনলাইন বুকিং পেজে দেখা যাবে।', 'Only pictures the customer allowed for promotion are here. Press a picture to put it on the booking page.')}</p>
         <Loaded query={query}>{({ photos }) => photos.length ? <ul className="grid grid-cols-2 gap-4 sm:grid-cols-4">{photos.map((p) => <li key={p.uuid}><button type="button" onClick={() => setOpen(p)} className="block w-full text-left"><Photo uuid={p.uuid} alt={p.kind === 'before' ? tr('আগের ছবি', 'Before') : tr('পরের ছবি', 'After')} className="aspect-[3/4] w-full object-cover" /><span className="mt-1 block leading-snug"><span className="font-semibold">{p.kind === 'before' ? tr('আগে', 'Before') : tr('পরে', 'After')}</span> <span className="text-sm text-soft">{p.customer.name}</span>{p.is_shown && <span className="block"><Tag tone="ok">{tr('পেজে আছে', 'On the page')}</Tag></span>}</span></button></li>)}</ul>
-          : <Empty title={tr('প্রচারের অনুমতি আছে এমন ছবি নেই', 'No pictures allowed for promotion')}><Images className="mx-auto my-2 text-accent" aria-hidden />{tr('কাস্টমারের পাতার "আগে-পরের ছবি" ভাগে ছবি যোগ করার সময় অনুমতির ধরন বাছুন।', 'Choose the kind of permission when adding a picture on the page of a customer.')}</Empty>}</Loaded>
+          : <Empty title={tr('প্রচারের অনুমতি আছে এমন ছবি নেই', 'No pictures allowed for promotion')}>{tr('কাস্টমারের পাতার "আগে-পরের ছবি" ভাগে ছবি যোগ করার সময় অনুমতির ধরন বাছুন।', 'Choose the kind of permission when adding a picture on the page of a customer.')}</Empty>}</Loaded>
       </Body>
       {open && <PhotoSheet photo={open} who={open.customer} onClose={() => setOpen(null)} />}
     </>

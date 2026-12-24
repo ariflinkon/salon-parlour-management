@@ -34,7 +34,7 @@ class Notices
         $notice = Notice::create(['branch_id' => Tenant::branch()->id, 'kind' => $kind, 'data' => $data, 'member_id' => $me?->id]);
         $salon = Tenant::salon();
         // After the answer, so that nobody at the counter waits for it, and only when the change was really saved.
-        DB::afterCommit(fn () => app()->runningUnitTests() && ! config('salon.push_in_tests') ? null : dispatch(fn () => Tenant::for($salon, fn () => self::push($notice)))->afterResponse());
+        DB::afterCommit(fn () => app()->runningUnitTests() && ! config('salon.push_in_tests') ? null : app()->terminating(fn () => rescue(fn () => Tenant::for($salon, fn () => self::push($notice)))));
     }
 
     /** A discount somebody gave, against the prices of the list. */

@@ -198,7 +198,7 @@ class Bookings
                 // Finished early: what is left of the time is free for somebody else.
                 DB::table('busy_slots')->whereIn('booking_item_id', $booking->items->modelKeys())->where('slot', '>', intdiv(now()->timestamp + 60 * ($booking->visit->travel_min ?? 0), Planner::PIECE))->delete();
             }
-            in_array($status, ['cancelled', 'no_show'], true) && Audits::note("booking.$status", $booking->code, ['from' => $before, 'reason' => $reason]);
+            in_array($status, ['cancelled', 'no_show'], true) && Audits::note("booking.$status", $booking->customer->name ?? $booking->code, ['from' => $before, 'reason' => $reason]);
 
             return $booking;
         });

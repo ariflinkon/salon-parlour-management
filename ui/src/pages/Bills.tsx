@@ -137,7 +137,7 @@ function CardRow({ card: c }: { card: GiftCard }) {
     <li className="flex flex-wrap items-center gap-3 px-4 py-2.5">
       <Gift size={20} className="text-accent" aria-hidden />
       <span className="grow leading-snug"><span className="font-bold tracking-wider select-all">{c.code}</span>{c.to_name && ` · ${c.to_name}`}<span className="block text-sm text-soft">{tr(`${taka(c.value)}, বাকি ${taka(c.left)}`, `${taka(c.value)}, ${taka(c.left)} left`)}{c.ends_on && tr(`, মেয়াদ ${date(c.ends_on, true)}`, `, until ${date(c.ends_on, true)}`)}</span></span>
-      {c.status === 'live' ? <><Button small icon={Printer} onClick={() => { setNow(true); setTimeout(() => { print('A6 landscape'); setNow(false) }, 200) }}>{tr('কার্ড ছাপুন', 'Print the card')}</Button>{boot.share && <Button small icon={MessageCircle} onClick={() => share('gift', null, giftText(boot, c))}>{tr('WhatsApp-এ দিন', 'Send on WhatsApp')}</Button>}</> : <Tag tone="plain">{tr('শেষ', 'Ended')}</Tag>}
+      {c.status === 'live' ? <><Button small icon={Printer} onClick={() => { setNow(true); setTimeout(() => print('148mm 105mm', '0', () => setNow(false)), 200) }}>{tr('কার্ড ছাপুন', 'Print the card')}</Button>{boot.share && <Button small icon={MessageCircle} onClick={() => share('gift', null, giftText(boot, c))}>{tr('WhatsApp-এ দিন', 'Send on WhatsApp')}</Button>}</> : <Tag tone="plain">{tr('শেষ', 'Ended')}</Tag>}
       {now && createPortal(<GiftPaper card={c} />, place)}
     </li>
   )

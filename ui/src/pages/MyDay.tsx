@@ -55,7 +55,7 @@ export default function MyDay() {
                     <p>{[i.customer, i.length && lengthWord(i.length), i.place].filter(Boolean).join(' · ')}</p>
                     {i.wait_min > 0 && <p className="text-sm text-soft">{tr(`${minutes(i.work_min)} কাজ, ${minutes(i.wait_min)} অপেক্ষা, ${minutes(i.finish_min)} শেষের কাজ`, `${minutes(i.work_min)} work, ${minutes(i.wait_min)} waiting, ${minutes(i.finish_min)} finishing`)}</p>}
                     {i.note && first && <p className="mt-1 border-l-4 border-accent pl-2">{i.note}</p>}
-                    {i.care && <Caution care={i.care} />}
+                    {i.care && <Caution care={i.status === 'done' && i.care.test !== 'reaction' ? { ...i.care, test: undefined } : i.care} />}
                     {first && !!i.event?.photos.length && <ul className="mt-2 flex gap-2 overflow-x-auto">{i.event.photos.map((p) => <li key={p} className="shrink-0"><button type="button" onClick={() => setLook(p)} aria-label={tr('পছন্দের ছবি বড় করুন', 'Enlarge the picture')}><Photo uuid={p} alt={tr('কনের পছন্দের সাজ', 'A look the bride likes')} className="h-28 w-21 object-cover" /></button></li>)}</ul>}
                     {first && i.visit && <Going visit={i.visit} day={day} start={i.starts_at} help={help} />}
                     {i.uses.some((u) => u.used !== null) && <p className="mt-1 text-sm text-soft">{tr('লেগেছে', 'Used')}: {i.uses.filter((u) => u.used !== null).map((u) => { const g = goods.find((x) => x.id === u.product_id); return g ? `${g.name} ${amount(u.used!, g.unit)}` : '' }).join(', ')}</p>}

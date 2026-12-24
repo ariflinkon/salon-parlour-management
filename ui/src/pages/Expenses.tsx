@@ -25,7 +25,7 @@ export default function Expenses() {
   return (
     <>
       <Bar title={tr('খরচ ও চেক', 'Expenses and cheques')} />
-      <Tabs label={tr('পাতার ভাগ', 'Parts of the page')} value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })} tabs={TABS().map(([k, name]) => [k as string, k === 'cheques' && boot.alerts.cheques ? <>{name} <span className="rounded bg-accent px-1.5 text-xs font-bold text-white">{num(boot.alerts.cheques)}</span></> : name] as const)} />
+      <Tabs label={tr('পাতার ভাগ', 'Parts of the page')} value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })} tabs={TABS().map(([k, name]) => [k as string, k === 'cheques' && boot.alerts.cheques ? <>{name} <span className="ml-1 rounded bg-accent px-1.5 text-xs font-bold text-white">{num(boot.alerts.cheques)}</span></> : name] as const)} />
       <Body>{{ month: <Month />, cheques: <Cheques />, kinds: <Kinds /> }[tab] ?? <Month />}</Body>
     </>
   )

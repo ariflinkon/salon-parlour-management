@@ -11,7 +11,7 @@ import type { Boot, Booking } from '../lib/types'
 import { roleWord } from '../lib/words'
 import { useEnter } from './branch'
 import { Logo } from './Mark'
-import { Button, cx, Sheet, useWork } from './ui'
+import { Button, cx, Sheet, show, useWork } from './ui'
 
 interface Page { to: string; icon: LucideIcon; name: string; badge?: number }
 const KEY = 'salon_sidebar'
@@ -113,7 +113,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const toggle = () => setSmall((was) => { localStorage.setItem(KEY, was ? 'wide' : 'small'); return !was })
 
   const item = ({ to, icon: Icon, name, badge }: Page, folded: boolean) => (
-    <NavLink key={to} to={to} end={to === '/'} title={folded ? name : undefined} aria-label={folded ? name : undefined}
+    <NavLink key={to} to={to} end={to === '/'} ref={!folded && pathname === to ? show : undefined} title={folded ? name : undefined} aria-label={folded ? name : undefined}
       className={({ isActive }) => cx('relative flex min-h-10 items-center gap-3 text-[15.5px] text-white/85 transition-colors hover:bg-white/10 hover:text-white', folded ? 'justify-center' : 'pr-3 pl-5', isActive && 'bg-white/14 font-semibold text-white before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-accent')}>
       <Icon size={20} strokeWidth={1.8} aria-hidden className="shrink-0" />
       {!folded && <span className="grow leading-tight">{name}</span>}

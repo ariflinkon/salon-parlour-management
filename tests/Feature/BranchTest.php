@@ -204,6 +204,7 @@ class BranchTest extends TestCase
         $this->by($this->owner, 'POST', 'import/services', ['file' => $file(['ক্যাটাগরি', 'সার্ভিস', 'মিনিট', 'দাম'], [['নতুন', 'লেয়ার কাট', 43, '1,200'], ['নতুন', 'Bad', 9999, 1]]), 'save' => true])->assertOk()->assertJsonPath('good', 1);
         $this->assertDatabaseHas('services', ['name' => 'লেয়ার কাট', 'work_min' => 45, 'price' => 120000]);
         $this->by($this->owner, 'POST', 'import/products', ['file' => $file(['পণ্য', 'স্টকে কত প্যাক', 'প্রতি প্যাকের কেনা দাম', 'মেয়াদ', 'দাম'], [['Serum', 3, 420, '2027-06-30', 650]]), 'save' => true])->assertOk();
+        $this->assertDatabaseHas('products', ['name' => 'Serum', 'unit' => 'piece']);
         $this->assertSame(126000, Tenant::for($this->salon, fn () => (int) LedgerLine::where('account', 'stock')->sum('amount')));
 
         $csv = tempnam(sys_get_temp_dir(), 'in');

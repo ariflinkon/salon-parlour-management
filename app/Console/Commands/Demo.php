@@ -8,14 +8,22 @@ use App\Models\Bill;
 use App\Models\Booking;
 use App\Models\Branch;
 use App\Models\BridalPackage;
+use App\Models\Cheque;
 use App\Models\CommissionRate;
 use App\Models\Customer;
 use App\Models\Deposit;
+use App\Models\ExpenseKind;
+use App\Models\ExpensePlan;
+use App\Models\Formula;
 use App\Models\Leave;
 use App\Models\Member;
+use App\Models\Offer;
 use App\Models\Paper;
+use App\Models\Partner;
+use App\Models\PatchTest;
 use App\Models\PayTerm;
 use App\Models\Place;
+use App\Models\Plan;
 use App\Models\Product;
 use App\Models\ProductUse;
 use App\Models\RecipeItem;
@@ -28,6 +36,7 @@ use App\Models\Supplier;
 use App\Models\TargetPlan;
 use App\Models\Token;
 use App\Models\Waiting;
+use App\Services\Accounts;
 use App\Services\Billing;
 use App\Services\Bookings;
 use App\Services\Bridal;
@@ -44,6 +53,7 @@ use App\Services\Stock;
 use App\Support\Tenant;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -116,15 +126,148 @@ class Demo extends Command
         foreach (self::CUSTOMERS[$kind] as $n => $name) {
             $customers[] = Customer::create(['name' => $name, 'phone' => sprintf('0171100%04d', 101 + $n), 'gender' => $kind === 'ladies' ? 'female' : 'male']);
         }
-        $this->wages();
+        $this->wages($branch, $customers, $kind);
+        $plans = $this->club($branch, $kind, $customers);
         // The bride's days are taken first; the rest of the week fills in around them.
         $kind === 'ladies' && $this->bridal($salon, $branch, $customers);
         for ($ago = (int) $this->option('days'); $ago >= -2; $ago--) {
-            $this->day($branch, now()->startOfDay()->subDays($ago), $customers, $kind);
+            $day = now()->startOfDay()->subDays($ago);
+            $this->day($branch, $day, $customers, $kind);
+            $ago > 0 && $this->evening($branch, $day, $ago);
         }
+        $this->sold($branch, $kind, $customers, $plans);
+        $kind === 'ladies' && $this->second($customers);
         $this->today($branch, $customers);
         $this->staff($branch);
         $this->care($branch, $kind, $customers);
+    }
+
+    /** What is for sale in advance, the offers, the rent and who shares the business; and the people who have not come for long. @param list<Customer> $customers @return list<Plan> */
+    private function club(Branch $branch, string $kind, array $customers): array
+    {
+        $ladies = $kind === 'ladies';
+        $salon = Tenant::salon();
+        $salon->update(['settings' => ['points' => ['on' => true, 'per' => 10000, 'refer' => 100, 'referred' => 50], 'topups' => [['from' => 500000, 'points' => 250], ['from' => 1000000, 'points' => 600]]] + $salon->settings]);
+        $id = Service::pluck('id', 'name');
+        [$facial, $hair, $colour] = $ladies ? ['গোল্ড ফেসিয়াল', 'চুল কাটা', 'রুট টাচ-আপ'] : ['ফেসিয়াল', 'চুল কাটা', 'চুলের কালার'];
+        Service::whereKey($id[$colour])->update(['again_days' => 30, 'patch_test' => true]);
+        Service::whereKey($id[$facial])->update(['again_days' => 28]);
+        Service::whereKey($id[$hair])->update(['again_days' => $ladies ? 45 : 21]);
+        $plans = [
+            Plan::create(['kind' => 'pass', 'name' => $ladies ? '৫টি গোল্ড ফেসিয়াল' : '৫টি ফেসিয়াল', 'price' => $ladies ? 1000000 : 320000, 'days' => 180, 'items' => [['service_id' => $id[$facial], 'qty' => 5]], 'is_active' => true]),
+            Plan::create(['kind' => 'member', 'name' => $ladies ? 'গোল্ড মেম্বার' : 'ক্লাসিক মেম্বার', 'price' => $ladies ? 200000 : 100000, 'days' => 365, 'discount' => 1000, 'products_too' => true, 'is_active' => true]),
+        ];
+        $rule = ['min_total' => 0, 'who' => 'all', 'is_active' => true];
+        Offer::create(['name' => 'দুপুরের ছাড়', 'percent' => 1500, 'weekdays' => [0, 1, 2, 3, 4], 'from_min' => 720, 'to_min' => 960, 'service_ids' => [$id[$facial], $id[$hair]], 'is_online' => true] + $rule);
+        Offer::create(['name' => 'জন্মদিনের শুভেচ্ছা', 'percent' => 2000, 'who' => 'birthday', 'is_online' => false] + $rule);
+        Offer::create(['name' => 'প্রথমবারের ছাড়', 'amount' => 10000, 'min_total' => 100000, 'who' => 'new', 'is_online' => true] + $rule);
+        $customers[2]->update(['birthday' => today()->addDays(2)->format('m-d')]);
+        $customers[5]->update(['birthday' => today()->addDays(8)->format('m-d')]);
+
+        // Before the first day of the history: visits long ago, and what is spent every month.
+        $staff = Member::where('role', 'staff')->orderBy('sort')->pluck('id');
+        foreach ($ladies ? [['জেসমিন আরা', 95, $facial], ['কানিজ ফাতেমা', 71, $colour], ['ইশরাত জাহান', 29, $colour], ['মৌসুমী রায়', 27, $facial]] : [['জসিম উদ্দিন', 88, $facial], ['হাসান মাহমুদ', 66, $colour], ['অমিত সরকার', 20, $hair], ['রুবেল হোসেন', 29, $colour]] as $n => [$name, $ago, $service]) {
+            $customer = Customer::create(['name' => $name, 'phone' => sprintf('0171100%04d', 201 + $n), 'gender' => $ladies ? 'female' : 'male']);
+            $price = Service::find($id[$service])->price;
+            Carbon::setTestNow(today()->subDays($ago)->setTime(15, 20));
+            app(Billing::class)->issue($branch, ['uuid' => (string) Str::uuid(), 'customer_id' => $customer->id, 'items' => [['service_id' => $id[$service], 'unit_price' => $price, 'staff' => [['member_id' => $staff[$n % 2]]]]], 'payments' => [['method' => 'cash', 'amount' => $price]]]);
+            Carbon::setTestNow();
+        }
+        $accounts = app(Accounts::class);
+        $kinds = ExpenseKind::orderBy('sort')->get()->keyBy('name');
+        $month = today()->startOfMonth();
+        foreach ([['দোকান ভাড়া', $ladies ? 3500000 : 1800000, 5, 4], ['বিদ্যুৎ বিল', null, 15, 12], ['ইন্টারনেট ও ফোন', 100000, 10, 9]] as [$name, $amount, $due, $day]) {
+            $plan = ExpensePlan::create(['branch_id' => $branch->id, 'name' => $name, 'expense_kind_id' => $kinds[$name]->id, 'amount' => $amount, 'due_day' => $due, 'is_active' => true]);
+            foreach ([$month->copy()->subMonth(), $month] as $of) {
+                $paid = $of->copy()->addDays($day - 1);
+                ($name !== 'ইন্টারনেট ও ফোন' || $of->lt($month)) && $paid->isPast() && $accounts->spend(['uuid' => (string) Str::uuid(), 'expense_plan_id' => $plan->id, 'method' => 'cash', 'amount' => $amount ?? ($ladies ? 684000 : 312000), 'day' => $paid->format('Y-m-d')]);
+            }
+        }
+        foreach ([['অংশীদার ১', 6000], ['অংশীদার ২', 4000]] as $n => [, $share]) {
+            $partner = Partner::create(['name' => $ladies ? ['সেলিনা পারভীন', 'ফেরদৌসী বেগম'][$n] : ['কামরুল হাসান', 'আব্দুল কাদের'][$n], 'share' => $share, 'is_active' => true]);
+            $accounts->partner($partner, ['uuid' => (string) Str::uuid(), 'kind' => 'in', 'method' => 'bank', 'amount' => $share * 5000, 'note' => 'শুরুর মূলধন']);
+        }
+        // What is in the drawer when the counting begins.
+        Carbon::setTestNow(today()->subDays((int) $this->option('days'))->setTime(9, 40));
+        $accounts->close(['uuid' => (string) Str::uuid(), 'counted' => 500000]);
+        Carbon::setTestNow();
+
+        return $plans;
+    }
+
+    /** The drawer at the end of a day: counted, and most of it taken to the bank. */
+    private function evening(Branch $branch, Carbon $day, int $ago): void
+    {
+        $accounts = app(Accounts::class);
+        [$owner, $manager] = [Tenant::member(), Member::where('role', 'manager')->first()];
+        Carbon::setTestNow($day->copy()->setTime(20, 25));
+        Tenant::use(Tenant::salon(), $manager);
+        $small = ExpenseKind::whereIn('name', ['চা-নাস্তা', 'পরিষ্কার ও লন্ড্রি', 'মেরামত'])->orderBy('sort')->get();
+        $accounts->spend(['uuid' => (string) Str::uuid(), 'expense_kind_id' => $small[$ago % $small->count()]->id, 'method' => 'cash', 'amount' => 1000 * mt_rand(12, 60)]);
+        $counted = max(0, Accounts::balance($branch->id) - ($ago === 3 ? 15000 : 0));
+        $take = max(0, intdiv($counted - 500000, 100000) * 100000);
+        $accounts->close(['uuid' => (string) Str::uuid(), 'counted' => $counted, 'note' => $ago === 3 ? 'একটি খরচ হয়তো লেখা হয়নি' : null] + ($take ? ['taken' => $take, 'taken_to' => 'bank'] : []));
+        Tenant::use(Tenant::salon(), $owner);
+        Carbon::setTestNow();
+    }
+
+    /** Packages, a membership, a gift card and money in advance; colour formulas and tests; cheques; and something the owner should hear about. @param list<Customer> $customers @param list<Plan> $plans */
+    private function sold(Branch $branch, string $kind, array $customers, array $plans): void
+    {
+        $billing = app(Billing::class);
+        $owner = Tenant::member();
+        [$pass, $membership] = $plans;
+        $staff = Member::where('role', 'staff')->orderBy('sort')->pluck('id');
+        $facial = $pass->items[0]['service_id'];
+        $sell = fn (Customer $c, array $what, int $amount, string $method, int $ago) => $billing->issue($branch, ['uuid' => (string) Str::uuid(), 'customer_id' => $c->id, 'issued_at' => now()->subDays($ago)->setTime(10, 5)->toIso8601String(), 'items' => [], 'sell' => [$what], 'payments' => [['method' => $method, 'amount' => $amount]]]);
+        $sell($customers[0], ['plan_id' => $pass->id], $pass->price, 'bkash', 5);
+        $sell($customers[1], ['plan_id' => $membership->id], $membership->price, 'cash', 6);
+        $sell($customers[5], ['gift' => 200000, 'to_name' => $customers[8]->name, 'message' => 'জন্মদিনের অনেক শুভেচ্ছা'], 200000, 'nagad', 1);
+        $item = $customers[0]->passes()->first()->items()->first();
+        $billing->issue($branch, ['uuid' => (string) Str::uuid(), 'customer_id' => $customers[0]->id, 'issued_at' => now()->subDay()->setTime(12, 40)->toIso8601String(), 'items' => [['service_id' => $facial, 'pass_item_id' => $item->id, 'staff' => [['member_id' => $staff[1]]]]], 'payments' => []]);
+        $billing->advance($customers[4], null, (string) Str::uuid(), 'bkash', 500000, 'CLP'.strtoupper(Str::random(7)));
+
+        $colour = Service::where('patch_test', true)->first();
+        foreach ([[3, '6.7 শেড ৪০ গ্রাম, 5.0 শেড ২০ গ্রাম, ২০ ভলিউম ডেভেলপার ৯০ মিলি, ৩৫ মিনিট', 'ok'], [6, '4.0 শেড ৬০ গ্রাম, ২০ ভলিউম ডেভেলপার ৯০ মিলি, ৩০ মিনিট', 'reaction']] as $n => [$who, $text, $result]) {
+            Formula::create(['customer_id' => $customers[$who]->id, 'service_id' => $colour->id, 'day' => today()->subDays(34 + $n)->format('Y-m-d'), 'text' => $text, 'created_by' => $owner->id]);
+            PatchTest::create(['customer_id' => $customers[$who]->id, 'what' => $colour->name, 'day' => today()->subDays(36 + $n)->format('Y-m-d'), 'result' => $result, 'note' => $n ? 'কানের পেছনে লাল হয়ে চুলকেছে' : null, 'created_by' => $owner->id]);
+        }
+        $customers[6]->update(['care' => ['allergy' => 'অ্যামোনিয়া আছে এমন রং', 'skin' => 'সংবেদনশীল ত্বক']]);
+
+        $cheque = fn (array $row) => Cheque::create($row + ['uuid' => (string) Str::uuid(), 'branch_id' => $branch->id, 'created_by' => $owner->id]);
+        $cheque(['way' => 'in', 'customer_id' => $customers[7]->id, 'bank' => 'ডাচ-বাংলা ব্যাংক', 'number' => '0045127', 'amount' => 300000, 'due_on' => today()->addDay()->format('Y-m-d')]);
+        $cheque(['way' => 'out', 'supplier_id' => Supplier::orderByDesc('id')->value('id'), 'bank' => 'সিটি ব্যাংক', 'number' => '8812034', 'amount' => 500000, 'due_on' => today()->addDays(9)->format('Y-m-d')]);
+
+        // The manager voids a bill: the owner is told.
+        Tenant::use(Tenant::salon(), Member::where('role', 'manager')->first());
+        $price = Service::find($facial)->price;
+        $made = $billing->issue($branch, ['uuid' => (string) Str::uuid(), 'customer_id' => null, 'items' => [['service_id' => $facial, 'unit_price' => $price, 'staff' => [['member_id' => $staff[0]]]]], 'payments' => [['method' => 'cash', 'amount' => $price]]]);
+        $billing->void($made, 'ভুল সার্ভিস লেখা হয়েছিল');
+        Tenant::use(Tenant::salon(), $owner);
+    }
+
+    /** A second branch with its own chairs, two people and a few days of work. @param list<Customer> $customers */
+    private function second(array $customers): void
+    {
+        $first = Tenant::branch();
+        $first->update(['name' => 'ধানমন্ডি শাখা', 'address' => Tenant::salon()->address]);
+        $branch = Branch::create(['name' => 'মিরপুর শাখা', 'address' => 'বাড়ি ৭, রোড ২, মিরপুর ১০, ঢাকা', 'phone' => '01700000003', 'hours' => $first->hours, 'sort' => 2]);
+        foreach (['চেয়ার ১', 'চেয়ার ২'] as $n => $name) {
+            Place::create(['branch_id' => $branch->id, 'name' => $name, 'kind' => 'chair', 'sort' => $n]);
+        }
+        Tenant::at($branch);
+        $staff = [];
+        foreach ([['শাহনাজ বেগম', 'senior'], ['বীথি রানী', 'junior']] as $n => [$name, $level]) {
+            $staff[] = Member::create(['branch_id' => $branch->id, 'name' => $name, 'role' => 'staff', 'level' => $level, 'gender' => 'female', 'pin' => Hash::make('1234'), 'takes_bookings' => true, 'sort' => 20 + $n]);
+        }
+        $services = Service::whereIn('name', ['ভ্রু থ্রেডিং', 'ফেয়ার পলিশ', 'ম্যানিকিউর', 'পেডিকিউর', 'হিজাব সেটিং'])->get();
+        for ($ago = 4; $ago >= 1; $ago--) {
+            for ($n = 0; $n < 4; $n++) {
+                $service = $services->random();
+                app(Billing::class)->issue($branch, ['uuid' => (string) Str::uuid(), 'customer_id' => $customers[mt_rand(2, 11)]->id, 'issued_at' => today()->subDays($ago)->setTime(11 + 2 * $n, 20)->toIso8601String(), 'items' => [['service_id' => $service->id, 'unit_price' => $service->price, 'staff' => [['member_id' => $staff[$n % 2]->id]]]], 'payments' => [['method' => $n % 2 ? 'cash' : 'bkash', 'amount' => $service->price]]]);
+            }
+        }
+        Tenant::at($first);
     }
 
     /** name, purpose, unit, pack, open days, warn below (units), selling price, packs bought, cost of them, expires in days, country */
@@ -237,7 +380,22 @@ class Demo extends Command
     }
 
     /** What everybody earns, before the first bill is made, and the month before, which is settled. */
-    private function wages(): void
+    /** The bills of the month before, so that wages, profit and the shares of partners have something to stand on. @param Collection<int, Member> $staff @param list<Customer> $customers */
+    private function before(Branch $branch, Carbon $month, Collection $staff, array $customers, string $kind): void
+    {
+        $services = Service::whereIn('name', $kind === 'ladies' ? ['পার্টি মেকআপ', 'গোল্ড ফেসিয়াল', 'হেয়ার স্পা', 'হাইড্রা ফেসিয়াল', 'রিবন্ডিং', 'ফুল হেয়ার কালার'] : ['ফেসিয়াল', 'চুল ও দাড়ি একসাথে', 'চুলের কালার', 'বডি ম্যাসাজ'])->orderBy('id')->get();
+        for ($day = $month->copy(); $day->lt($month->copy()->addMonth()); $day->addDay()) {
+            for ($n = 0; $n < ($kind === 'ladies' ? 3 : 6); $n++) {
+                Carbon::setTestNow($day->copy()->setTime(11 + 2 * ($n % 5), 5 * mt_rand(0, 11)));
+                $service = $services[mt_rand(0, $services->count() - 1)];
+                app(Billing::class)->issue($branch, ['uuid' => (string) Str::uuid(), 'customer_id' => $customers[mt_rand(0, count($customers) - 1)]->id, 'items' => [['service_id' => $service->id, 'unit_price' => $service->price, 'staff' => [['member_id' => $staff[mt_rand(0, $staff->count() - 1)]->id]]]], 'payments' => [['method' => ['bkash', 'nagad', 'card'][mt_rand(0, 2)], 'amount' => $service->price]]]);
+            }
+        }
+        Carbon::setTestNow();
+    }
+
+    /** @param list<Customer> $customers */
+    private function wages(Branch $branch, array $customers, string $kind): void
     {
         $before = now()->startOfMonth()->subMonth();
         foreach ([['kind' => 'service', 'percent' => 1000], ['kind' => 'product', 'percent' => 500]] as $rate) {
@@ -251,6 +409,7 @@ class Demo extends Command
             $salary = ['manager' => 2500000, 'reception' => 1500000][$member->role] ?? ['expert' => 1500000, 'senior' => 1200000, 'junior' => 800000][$member->level];
             PayTerm::create(['member_id' => $member->id, 'starts_on' => $before->format('Y-m-d'), 'salary' => $salary, 'overtime' => 8000, 'board' => $member->level === 'junior' ? 150000 : 0, 'cut_absent' => true]);
         }
+        $this->before($branch, $before, $staff->where('role', 'staff')->values(), $customers, $kind);
         $payroll = app(Payroll::class);
         $clock = now();
         Carbon::setTestNow(now()->startOfMonth()->addHours(11));

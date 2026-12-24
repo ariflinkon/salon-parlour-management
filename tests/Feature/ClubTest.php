@@ -149,6 +149,10 @@ class ClubTest extends TestCase
         // Reception may give at most a small discount, but a rule needs nobody's permission.
         $bill = $this->bill(['customer_id' => $who, 'items' => [$this->work($cut)], 'payments' => [['method' => 'cash', 'amount' => 90000]]], $this->member($this->salon, 'reception'))->assertCreated()->json('bill');
         $this->assertSame([90000, 'member', 10000], [$bill['total'], $bill['offers'][0]['kind'], $bill['offers'][0]['amount']]);
+        // Without internet the counter took the full price, or knew of the membership and says so.
+        $away = ['customer_id' => $who, 'items' => [$this->work($cut)], 'offline' => true];
+        $this->bill($away + ['payments' => [['method' => 'cash', 'amount' => 100000]]])->assertCreated()->assertJsonPath('bill.total', 100000);
+        $this->bill($away + ['member' => true, 'payments' => [['method' => 'cash', 'amount' => 90000]]])->assertCreated()->assertJsonPath('bill.total', 90000);
 
         $this->on(Carbon::parse(self::NOW)->addDays(10));
         $this->artisan('salon:night')->assertSuccessful();
@@ -301,6 +305,8 @@ class ClubTest extends TestCase
         }
 
         $this->book($desk, [['service_id' => $colour->id, 'member_id' => $this->worker->id]], '2026-12-24T14:00', ['customer_id' => $who])->assertCreated();
+        $booking = Tenant::for($this->salon, fn () => DB::table('bookings')->value('id'));
+        $this->by($desk, 'GET', "bookings/$booking")->assertOk()->assertJsonPath('booking.allergy', 'PPD, call 01712345678')->assertJsonPath('booking.test', 'ok');
         $other = $this->member($this->salon);
         $mine = $this->by($this->worker, 'GET', 'my/day?day=2026-12-24')->assertOk();
         $this->assertStringContainsString('6.35 + 20 vol', $mine->getContent());

@@ -1,6 +1,6 @@
 # সেলুন ও পার্লার (Salon & Parlour)
 
-Cloud software for salons and beauty parlours in Bangladesh: booking board, walk-in tokens, online booking page, bridal files with quotations, home service, bills, day sheet, commission, attendance, wages and ratings. Sold on geckox.net under a name, logo and colours of its own.
+Cloud software for salons and beauty parlours in Bangladesh: booking board, walk-in tokens, online booking page, bridal files with quotations, home service, bills, packages and memberships, stock, commission and wages, cash, expenses and profit, and several branches. Sold on geckox.net under a name, logo and colours of its own.
 
 - **Server:** Laravel 13, PHP 8.3, MySQL or MariaDB. Runs on shared hosting. The built app is committed, so the server never needs Node.
 - **App:** React and TypeScript in `ui/`, one page that also opens without internet. The phone app of phase 6 will use the same source.
@@ -29,7 +29,7 @@ Commit `public/build` together with a change in `ui/`. GitHub checks that they b
 ## Rules that do not change
 
 1. **One salon never sees another.** Every model of a salon has a global scope. Without a salon in context a query throws; it never returns everything.
-2. **Money is whole poisha.** `ledger`, `payments`, `refunds`, `stock_moves`, `advance_moves`, `commission_rates`, `commission_lines`, pay entries, staff payments and `audits` only grow: the models and database triggers refuse a change. A bill is voided, never deleted.
+2. **Money is whole poisha.** `ledger`, `payments`, `refunds`, `stock_moves`, `advance_moves`, `commission_rates`, `commission_lines`, `pass_moves`, `point_moves`, expenses, cash counts, pay entries, staff payments and `audits` only grow: the models and database triggers refuse a change. A bill is voided, never deleted.
 3. **Nobody is booked twice.** `busy_slots` has the primary key (kind, target, five minutes). The second device is refused by the database, whatever the app thought.
 4. **An advance is a debt, not income.** It becomes income with the bill.
 5. **Roles are checked on the server.** Staff get no phone number, customer list or total, in no answer of the API.
@@ -95,3 +95,24 @@ Commit `public/build` together with a change in `ui/`. GitHub checks that they b
 | One thing rented twice | Refused by the database for each day. Coming back early frees the days from tomorrow. |
 | Who sees what goods cost? | The owner and the manager. Reception sees what is in stock and does the rentals; staff see only names for weighing. |
 | Pictures of receipts and licences | Encrypted, and part of the storage of the package. The menu warns 30 days before a licence ends. |
+| What is the prepaid wallet? | The advance of the customer. A large top-up may give extra points; returning the money takes the same part of them back. |
+| Loyalty points | One point is ৳1 off a later bill. They are a promise and not money, so they are not in the accounts. Referral points come with the first bill of the new customer. |
+| Packages, memberships, gift cards and VAT on them | Sold on a bill, never discounted, and a debt until the service is given. A membership is earned day by day; what is left of an expired package becomes income then. VAT falls on the service, not on the sale. |
+| A package is given back | By the owner or manager, for what is unused. It is voided only when nothing was used. |
+| A membership and an offer fit the same bill | The better of the two counts, never both. Then points, then a discount by hand; only the last counts toward the limit of the role. |
+| A member is served without internet | The counter takes the discount if it knew of the membership. If it did not, the full price stays. |
+| VAT | Off. The owner turns it on, chooses the rate, and whether prices include it. Handing it over is written as an expense against what is owed. |
+| Allergy, skin, formulas and patch tests | Encrypted. Staff see them only for a person they work on that day, with numbers masked. |
+| Before and after pictures | Only with consent, which says record or promotion. The booking page shows one only with consent for promotion and when it was chosen. Taking the consent back hides it at once. At most 60 for a customer. |
+| Who is on the list "not here for long"? | No bill for 60 days (changeable), and has a number, wants offers, is not blocked and has no booking ahead. "Time again" goes by the days written on the service. Each message is sent by a person from their own WhatsApp. |
+| Visits of a customer | Bills that were not voided. |
+| The first cash count | Is the opening money. Every later difference is written as short or over. |
+| Whose expenses may reception write? | Today's, paid from the drawer. Others are written by the owner or manager. A wrong one is undone by a second row. |
+| When is a cheque money? | When the bank has cleared it. A cheque of a customer then pays the oldest dues first; the rest is an advance. |
+| Shares of partners | Must add up to 100 %. The profit of a finished month is shared once, and that can be taken back. |
+| Profit by service, person, chair and branch | Sales less materials and commission. Rent and salaries are not divided, since that would be a guess. The profit of the running month says that wages are not in it yet. |
+| Branches | Each has its own board, cash, stock and people. Customers, services, packages and offers are shared. The owner goes from one to the other; everybody else stays in theirs. |
+| Somebody goes to another branch | Only when no booking is ahead. Goods go in unopened packs with their batch, expiry and cost. |
+| What is the owner told of? | Voids, refunds, discounts from 20 %, a drawer that is ৳100 off, and undone expenses; not of what they did themselves. |
+| Excel | Only the owner. A file is checked first and saved with a second press; what is wrong is listed by line. |
+| Daily backup | The whole database, sealed with `APP_KEY`, kept 14 days on the same server. It must be copied elsewhere too, and pictures are not in it. |

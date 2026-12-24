@@ -74,7 +74,7 @@ dialog[open] > .panel { animation: rise 0.16s ease-out; }
 
 @media print {
   html, body { background: #fff; }
-  body > :not(#print) { display: none !important; }
+  body > :not(#print), #print:has(> [data-now]) > :not([data-now]) { display: none !important; }
 }
 @media screen { #print { display: none; } }
 @layer base { .bg-brand :focus-visible, .bg-brand:focus-visible { outline-color: #fff; outline-offset: -3px; } }
