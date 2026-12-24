@@ -1,0 +1,39 @@
+name: tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_DATABASE: salon_test, MYSQL_USER: salon, MYSQL_PASSWORD: salon, MYSQL_ROOT_PASSWORD: root }
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'gd, pdo_mysql, pdo_sqlite', coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/pint --test
+      - run: php artisan test
+      - name: The same on MySQL, with several devices at once
+        run: |
+          docker exec "${{ job.services.mysql.id }}" mysql -uroot -proot -e "SET GLOBAL log_bin_trust_function_creators = 1"
+          php artisan test
+        env: { DB_CONNECTION: mysql, DB_HOST: 127.0.0.1, DB_PORT: 3306, DB_DATABASE: salon_test, DB_USERNAME: salon, DB_PASSWORD: salon }
+  app:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: ui } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: ui/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: The built files in the repository are the ones of this source
+        run: git diff --exit-code -- ../public/build && test -z "$(git status --porcelain ../public/build)"

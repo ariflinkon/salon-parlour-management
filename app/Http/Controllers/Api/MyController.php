@@ -23,7 +23,7 @@ class MyController extends Controller
 
         return response()->json(['day' => $day->format('Y-m-d'), 'items' => $rows->map(fn (BookingItem $i): array => [
             'id' => $i->id, 'booking_id' => $i->booking_id, 'service' => $i->name, 'length' => $i->length, 'place' => $i->place?->name, 'starts_at' => $i->starts_at->format('Y-m-d\TH:i'), 'ends_at' => $i->endsAt()->format('Y-m-d\TH:i'),
-            'work_min' => $i->work_min, 'wait_min' => $i->wait_min, 'finish_min' => $i->finish_min, 'status' => $i->booking->status, 'version' => $i->booking->version, 'note' => $i->booking->note, 'customer' => self::shortName($i->booking->customer?->name),
+            'work_min' => $i->work_min, 'wait_min' => $i->wait_min, 'finish_min' => $i->finish_min, 'status' => $i->booking->status, 'version' => $i->booking->version, 'note' => self::withoutNumbers($i->booking->note), 'customer' => self::shortName($i->booking->customer?->name),
         ])->all()]);
     }
 
@@ -39,9 +39,15 @@ class MyController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /** Whoever books may have typed a number into the note. */
+    private static function withoutNumbers(?string $note): ?string
+    {
+        return $note === null ? null : preg_replace('/\+?[0-9০-৯](?:[\s().-]*[0-9০-৯]){6,}/u', '…', $note);
+    }
+
     /** A name that is only a number is the number of a customer. */
     private static function shortName(?string $name): ?string
     {
-        return $name === null || preg_match('/[0-9০-৯]{5}/u', $name) ? null : $name;
+        return $name === null || preg_match('/[0-9০-৯](?:[\s().-]*[0-9০-৯]){4}/u', $name) ? null : $name;
     }
 }

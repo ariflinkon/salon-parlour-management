@@ -25,7 +25,7 @@ class EntryController extends Controller
 
     public function app(): Response
     {
-        $files = json_decode((string) @file_get_contents(public_path('build/.vite/manifest.json')), true)['src/main.tsx'] ?? null;
+        $files = json_decode((string) @file_get_contents(public_path('build/manifest.json')), true)['src/main.tsx'] ?? null;
         abort_if($files === null, 503, 'The app has not been built. Run npm run build in ui/.');
 
         return response()->view('app', ['brand' => Platform::brand(), 'files' => $files])->header('Cache-Control', 'no-cache')->header('X-Frame-Options', 'SAMEORIGIN')->header('Referrer-Policy', 'strict-origin-when-cross-origin');

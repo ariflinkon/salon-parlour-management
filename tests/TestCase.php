@@ -26,6 +26,9 @@ abstract class TestCase extends BaseTestCase
     /** A Thursday, noon. The salons of the tests are open from 10 to 21. */
     protected const NOW = '2026-12-24 12:00:00';
 
+    /** @var array<int, string> */
+    private array $keys = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -76,10 +79,8 @@ abstract class TestCase extends BaseTestCase
     /** A call to the API as this person. @param array<string, mixed> $data */
     protected function by(Member $member, string $method, string $path, array $data = []): TestResponse
     {
-        static $keys = [];
-        $id = spl_object_id($this->app).':'.$member->id;
-        $keys[$id] ??= Tenant::for(Salon::find($member->salon_id), fn () => app(Doors::class)->open($member, Request::create('/')))[1];
-        $answer = $this->withHeaders(['X-Salon' => '1', 'Authorization' => 'Bearer '.$keys[$id]])->json($method, "/api/$path", $data);
+        $this->keys[$member->id] ??= Tenant::for(Salon::find($member->salon_id), fn () => app(Doors::class)->open($member, Request::create('/')))[1];
+        $answer = $this->withHeaders(['X-Salon' => '1', 'Authorization' => 'Bearer '.$this->keys[$member->id]])->json($method, "/api/$path", $data);
         $this->flushHeaders();
         Tenant::use(null);
 

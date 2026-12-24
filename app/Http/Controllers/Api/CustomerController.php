@@ -16,7 +16,7 @@ class CustomerController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $text = trim((string) $request->validate(['q' => 'nullable|string|max:60', 'page' => 'nullable|integer|min:1'])['q'] ?? '');
+        $text = trim($request->validate(['q' => 'nullable|string|max:60', 'page' => 'nullable|integer|min:1'])['q'] ?? '');
         $digits = preg_replace('/\D/', '', strtr($text, ['০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9']));
         $rows = Customer::withCount(['bookings as visits' => fn ($q) => $q->where('status', 'done')])->withMax(['bookings as last_visit' => fn ($q) => $q->where('status', 'done')], 'day')
             ->when($text !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', self::like($text))->when(strlen($digits) >= 3, fn ($q) => $q->orWhere('phone', 'like', self::like($digits)))))
