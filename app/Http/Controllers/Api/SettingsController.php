@@ -45,6 +45,7 @@ class SettingsController extends Controller
             'bridal_per_day' => 'sometimes|nullable|integer|between:1,50', 'bridal_advance' => 'sometimes|integer|between:0,10000', 'quote_days' => 'sometimes|integer|between:1,90', 'bridal_terms' => 'sometimes|array:cancel,change,refund', 'bridal_terms.*' => 'required|string|max:1000',
             'bridal_checks' => 'sometimes|array|max:30', 'bridal_checks.*' => 'required|string|max:160', 'home_kit' => 'sometimes|array|max:30', 'home_kit.*' => 'required|string|max:80', 'home_contact' => 'sometimes|array:name,phone', 'home_contact.name' => 'nullable|string|max:80', 'home_contact.phone' => 'nullable|string|max:20',
             'commission_on' => 'sometimes|in:net,gross', 'clock' => 'sometimes|in:counter,any,off', 'manager_pay' => 'sometimes|boolean', 'overuse' => 'sometimes|integer|between:0,10000', 'expiry_days' => 'sometimes|integer|between:1,365',
+            'alerts' => 'sometimes|array:void,refund,discount,cash', 'alerts.void' => 'required_with:alerts|boolean', 'alerts.refund' => 'required_with:alerts|boolean', 'alerts.discount' => 'nullable|integer|between:1,10000', 'alerts.cash' => 'nullable|integer|between:0,100000000',
             'vat' => 'sometimes|array:on,rate,inside,bin', 'vat.on' => 'required_with:vat|boolean', 'vat.rate' => 'required_with:vat|integer|between:0,10000', 'vat.inside' => 'required_with:vat|boolean', 'vat.bin' => 'nullable|string|max:30',
             'points' => 'sometimes|array:on,per,refer,referred', 'points.on' => 'required_with:points|boolean', 'points.per' => 'required_with:points|integer|between:0,10000000', 'points.refer' => 'required_with:points|integer|between:0,10000', 'points.referred' => 'required_with:points|integer|between:0,10000',
             'topups' => 'sometimes|array|max:10', 'topups.*.from' => 'required|integer|between:10000,1000000000', 'topups.*.points' => 'required|integer|between:1,100000', 'gift_months' => 'sometimes|integer|between:0,120', 'away_days' => 'sometimes|integer|between:7,730',
@@ -99,7 +100,7 @@ class SettingsController extends Controller
 
     public function devices(): JsonResponse
     {
-        return response()->json(['devices' => Device::with('member')->whereNotNull('token')->orderByDesc('seen_at')->get()->map(fn (Device $d): array => ['id' => $d->id, 'name' => $d->name, 'member' => $d->member?->name, 'seen_at' => $d->seen_at?->format('Y-m-d\TH:i')])->all()]);
+        return response()->json(['devices' => Device::with('member', 'branch')->whereNotNull('token')->orderByDesc('seen_at')->get()->map(fn (Device $d): array => ['id' => $d->id, 'name' => $d->name, 'member' => $d->member?->name, 'branch' => $d->branch?->name, 'seen_at' => $d->seen_at?->format('Y-m-d\TH:i')])->all()]);
     }
 
     /** A code that lets one device in, for half an hour. */
@@ -109,7 +110,7 @@ class SettingsController extends Controller
         // Without letters and digits that look alike.
         $code = implode('', array_map(fn () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[random_int(0, 31)], range(1, 8)));
         Device::whereNull('token')->where('join_until', '<', now())->delete();
-        Device::create($data + ['join_code' => Doors::hash($code), 'join_until' => now()->addMinutes(30)]);
+        Device::create($data + ['branch_id' => Tenant::branch()->id, 'join_code' => Doors::hash($code), 'join_until' => now()->addMinutes(30)]);
         Audits::note('device.add', $data['name']);
 
         return response()->json(['code' => $code, 'url' => url("join/$code")], 201);

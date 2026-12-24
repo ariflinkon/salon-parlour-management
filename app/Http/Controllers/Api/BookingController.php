@@ -9,6 +9,7 @@ use App\Models\Bill;
 use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\Deposit;
+use App\Models\Member;
 use App\Models\Roster;
 use App\Models\Service;
 use App\Models\TimeBlock;
@@ -41,7 +42,7 @@ class BookingController extends Controller
             'day' => $day->format('Y-m-d'), 'open' => Planner::open($branch, $day), 'away' => (object) Duty::away($day),
             'duty' => (object) Duty::rosters($day)->map(fn (Roster $r): ?array => $r->shift_id === null ? null : ['from' => $r->from, 'to' => $r->to])->all(),
             'bookings' => $bookings->map(fn (Booking $b): array => Show::booking($b) + ['bill_id' => $billed[$b->id] ?? null])->all(),
-            'blocks' => TimeBlock::where('starts_at', '<', $day->copy()->addDay())->where('ends_at', '>', $day)->get()->map(fn (TimeBlock $b): array => ['id' => $b->id, 'member_id' => $b->member_id, 'place_id' => $b->place_id,
+            'blocks' => TimeBlock::whereIn('member_id', Member::where('branch_id', $branch->id)->select('id'))->where('starts_at', '<', $day->copy()->addDay())->where('ends_at', '>', $day)->get()->map(fn (TimeBlock $b): array => ['id' => $b->id, 'member_id' => $b->member_id, 'place_id' => $b->place_id,
                 'starts_at' => $b->starts_at->format('Y-m-d\TH:i'), 'ends_at' => $b->ends_at->format('Y-m-d\TH:i'), 'reason' => $b->reason])->all(),
         ]);
     }
@@ -49,7 +50,7 @@ class BookingController extends Controller
     /** What waits for an answer: requests from the web, and TrxIDs to look up. The app asks this often. */
     public function requests(): JsonResponse
     {
-        $rows = Booking::with('items', 'customer', 'deposits', 'visit', 'event')->where(fn ($q) => $q->where('status', 'requested')->where('ends_at', '>', now()))
+        $rows = Booking::with('items', 'customer', 'deposits', 'visit', 'event')->where('branch_id', Tenant::branch()->id)->where(fn ($q) => $q->where('status', 'requested')->where('ends_at', '>', now()))
             ->orWhereHas('deposits', fn ($q) => $q->where('status', 'waiting'))->orderBy('starts_at')->limit(200)->get();
 
         return response()->json(['bookings' => $rows->map(Show::booking(...))->all()]);
@@ -144,7 +145,7 @@ class BookingController extends Controller
     public function reminders(Request $request): JsonResponse
     {
         $day = Carbon::parse($request->validate(['day' => 'nullable|date_format:Y-m-d'])['day'] ?? 'tomorrow');
-        $rows = Booking::with('items', 'customer', 'deposits', 'visit.area', 'visit.checks', 'event')->where('status', 'confirmed')->whereDate('day', $day)->orderBy('starts_at')->get();
+        $rows = Booking::with('items', 'customer', 'deposits', 'visit.area', 'visit.checks', 'event')->where('branch_id', Tenant::branch()->id)->where('status', 'confirmed')->whereDate('day', $day)->orderBy('starts_at')->get();
 
         return response()->json(['day' => $day->format('Y-m-d'), 'bookings' => $rows->map(Show::booking(...))->all()]);
     }

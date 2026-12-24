@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Exceptions\Refused;
+use App\Models\Branch;
 use App\Models\Container;
 use App\Models\Product;
 use App\Models\StockBatch;
 use App\Models\StockMove;
+use App\Models\StockTransfer;
 use App\Support\Audits;
 use App\Support\Counter;
 use App\Support\Tenant;
@@ -23,7 +25,7 @@ use Illuminate\Support\Facades\DB;
 class Stock
 {
     /** Where the cost goes when something leaves the shelf. */
-    private const ACCOUNTS = ['sale' => 'cost_of_goods', 'return' => 'cost_of_goods', 'void' => 'cost_of_goods', 'use' => 'materials', 'unuse' => 'materials', 'waste' => 'stock_loss', 'adjust' => 'stock_diff', 'in' => 'capital'];
+    private const ACCOUNTS = ['sale' => 'cost_of_goods', 'return' => 'cost_of_goods', 'void' => 'cost_of_goods', 'use' => 'materials', 'unuse' => 'materials', 'waste' => 'stock_loss', 'adjust' => 'stock_diff', 'in' => 'capital', 'move' => 'between'];
 
     /** Something comes in. With a purchase the journal is written there. @param array{code?: ?string, expires_on?: ?string, purchase_id?: ?int} $batch */
     public function receive(Product $product, int $branch, int $qty, int $cost, string $day, array $batch = [], string $kind = 'in', ?string $note = null): StockBatch
@@ -109,6 +111,29 @@ class Stock
         $this->post($branch, $day, $product, $kind, $back);
 
         return $back;
+    }
+
+    /** Sealed packs go to another branch, with what they cost and the day they expire. */
+    public function transfer(StockBatch $batch, Branch $to, int $qty, string $uuid, ?string $note): StockTransfer
+    {
+        return DB::transaction(function () use ($batch, $to, $qty, $uuid, $note): StockTransfer {
+            if ($same = StockTransfer::where('uuid', $uuid)->first()) {
+                return $same;
+            }
+            self::lock($batch->product);
+            $left = $this->sources($batch->product, $batch->branch_id)->first(fn (array $s): bool => $s['batch']?->id === $batch->id && $s['container'] === null)['left'] ?? 0;
+            if ($qty > $left || $to->id === $batch->branch_id) {
+                throw new Refused('TOO_MUCH', 'এত পরিমাণ নেই। আছে '.$batch->product->amount($left).'।', 'There is not that much. There are '.$batch->product->amount($left, false).'.');
+            }
+            [$cost, $day] = [$this->worth($batch->id, $qty), today()->format('Y-m-d')];
+            $row = StockTransfer::create(['uuid' => $uuid, 'from_branch' => $batch->branch_id, 'to_branch' => $to->id, 'product_id' => $batch->product_id, 'batch_id' => $batch->id, 'qty' => $qty, 'cost' => $cost, 'note' => $note, 'created_by' => Tenant::member()?->id]);
+            $this->move($batch->product, $batch->branch_id, $batch->id, null, -$qty, -$cost, 'move', 'transfer', $row->id, $note);
+            $this->post($batch->branch_id, $day, $batch->product, 'move', -$cost);
+            $this->receive($batch->product, $to->id, $qty, $cost, $day, ['code' => $batch->code, 'expires_on' => $batch->expires_on], 'move', $note);
+            Audits::note('stock.transfer', $batch->product->name, ['qty' => $batch->product->amount($qty), 'to' => $to->name]);
+
+            return $row;
+        }, 4);
     }
 
     /** Throws away, or gives out, from one batch or one open pack. */

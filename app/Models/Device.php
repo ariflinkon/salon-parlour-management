@@ -14,6 +14,11 @@ class Device extends Model
 
     protected $casts = ['join_until' => 'datetime', 'seen_at' => 'datetime'];
 
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
     public function member(): BelongsTo
     {
         return $this->belongsTo(Member::class);

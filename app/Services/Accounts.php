@@ -60,6 +60,8 @@ class Accounts
             } elseif ($taken > 0) {
                 Journal::post($branch->id, $day, 'closing', $closing->id, ['cash' => -$taken, $in['taken_to'] === 'bank' ? 'bank' : 'drawings' => $taken]);
             }
+            $most = Tenant::salon()->setting('alerts')['cash'] ?? null;
+            ! $first && $diff !== 0 && $most !== null && abs($diff) >= $most && Notices::tell('cash', ['diff' => $diff, 'counted' => $in['counted'], 'expected' => $expected]);
             Audits::note('cash.close', $branch->name, ['expected' => $expected, 'counted' => $in['counted'], 'diff' => $first ? 0 : $diff, 'taken' => $taken]);
 
             return $closing;
@@ -105,6 +107,7 @@ class Accounts
             $day = today()->format('Y-m-d');
             $back = Expense::create(['uuid' => (string) Str::uuid(), 'undoes' => $expense->id, 'amount' => -$expense->amount, 'day' => $day, 'note' => Str::limit($reason, 190), 'created_by' => Tenant::member()?->id] + $expense->only('branch_id', 'expense_kind_id', 'expense_plan_id', 'month', 'is_vat', 'method', 'to_name'));
             Journal::post($back->branch_id, $day, 'expense', $back->id, [$expense->is_vat ? 'vat_payable' : 'expenses' => $back->amount, $back->method => -$back->amount]);
+            Tenant::salon()->setting('alerts')['refund'] && Notices::tell('expense', ['amount' => $expense->amount, 'reason' => $reason]);
             Audits::note('expense.undo', $expense->kind?->name ?? 'VAT', ['amount' => $expense->amount, 'reason' => $reason]);
         }, 4);
     }

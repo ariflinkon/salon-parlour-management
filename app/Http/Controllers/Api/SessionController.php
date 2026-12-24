@@ -6,10 +6,13 @@ use App\Exceptions\Refused;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\Pays;
 use App\Models\Area;
+use App\Models\Branch;
 use App\Models\BridalFile;
 use App\Models\BridalPackage;
+use App\Models\Cheque;
 use App\Models\Device;
 use App\Models\Member;
+use App\Models\Notice;
 use App\Models\Offer;
 use App\Models\Paper;
 use App\Models\Place;
@@ -90,8 +93,9 @@ class SessionController extends Controller
             'brand' => Platform::brand(),
             'salon' => ['name' => $salon->name, 'kind' => $salon->kind, 'phone' => $salon->phone, 'address' => $salon->address, 'logo' => $salon->logoUrl(), 'demo' => $salon->is_demo],
             'running' => $salon->isRunning(),
-            'branch' => ['id' => Tenant::branch()->id, 'name' => Tenant::branch()->name, 'hours' => Tenant::branch()->hours, 'closed_dates' => Tenant::branch()->closed_dates ?? []],
-            'members' => Member::with('services:id')->orderBy('sort')->orderBy('id')->get()->map(fn (Member $m) => $desk ? Show::member($m, $member->hasRole('owner', 'manager')) : ['id' => $m->id, 'name' => $m->name])->all(),
+            'branch' => ['id' => Tenant::branch()->id, 'name' => Tenant::branch()->name, 'hours' => Tenant::branch()->hours, 'closed_dates' => Tenant::branch()->closed_dates ?? [], 'address' => Tenant::branch()->address, 'phone' => Tenant::branch()->phone],
+            'branches' => $member->role === 'owner' ? Branch::orderBy('sort')->orderBy('id')->get(['id', 'name', 'address', 'phone', 'is_active']) : [],
+            'members' => Member::with('services:id')->where(fn ($q) => $q->where('branch_id', Tenant::branch()->id)->orWhereKey($member->id))->orderBy('sort')->orderBy('id')->get()->map(fn (Member $m) => $desk ? Show::member($m, $member->hasRole('owner', 'manager')) : ['id' => $m->id, 'name' => $m->name])->all(),
         ];
         if ($desk) {
             $allowed = Platform::allowed($salon);
@@ -104,7 +108,7 @@ class SessionController extends Controller
                 'packages' => BridalPackage::orderBy('id')->get(['id', 'name', 'items', 'note', 'is_active']),
                 'plans' => Plan::orderBy('id')->get(['id', 'kind', 'name', 'price', 'days', 'items', 'discount', 'products_too', 'is_active']),
                 'offers' => Offer::orderBy('id')->get(['id', 'name', 'percent', 'amount', 'min_total', 'service_ids', 'who', 'from_day', 'to_day', 'weekdays', 'from_min', 'to_min', 'is_online', 'is_active']),
-                'places' => Place::orderBy('sort')->orderBy('id')->get(['id', 'name', 'kind', 'is_active', 'sort']),
+                'places' => Place::where('branch_id', Tenant::branch()->id)->orderBy('sort')->orderBy('id')->get(['id', 'name', 'kind', 'is_active', 'sort']),
             ] + $this->shelf($member->hasRole('owner', 'manager'));
             isset($all['settings']['wallets']['qr']) && $all['settings']['wallets']['qr'] = url("media/{$salon->uuid}/{$all['settings']['wallets']['qr']}");
             // Only a salon that has an automatic channel hears that there are any.
@@ -143,7 +147,7 @@ class SessionController extends Controller
         }
 
         return ['products' => $rows, 'stopped' => RecipeItem::whereIn('product_id', array_keys($only))->where('qty', '>', 0)->get()->mapWithKeys(fn (RecipeItem $r): array => [$r->service_id => $only[$r->product_id]])->all(),
-            'alerts' => ['rentals' => Rental::where('status', 'out')->whereDate('to_day', '<', today())->count()] + ($boss ? ['stock' => $watch, 'papers' => Paper::where('kind', '!=', 'receipt')->whereNotNull('expires_on')->whereDate('expires_on', '<=', today()->addDays(30))->count()] : [])];
+            'alerts' => ['rentals' => Rental::where('branch_id', $branch)->where('status', 'out')->whereDate('to_day', '<', today())->count()] + ($boss ? ['stock' => $watch, 'papers' => Paper::where('kind', '!=', 'receipt')->whereNotNull('expires_on')->whereDate('expires_on', '<=', today()->addDays(30))->count(), 'cheques' => Cheque::where('branch_id', $branch)->where('status', 'waiting')->whereDate('due_on', '<=', today()->addDays(2))->count()] : []) + (Tenant::member()->role === 'owner' ? ['notices' => Notice::whereNull('read_at')->count()] : [])];
     }
 
     /** A phone app keeps the key itself; a browser gets a cookie that scripts cannot read. @param array<string, mixed> $body */

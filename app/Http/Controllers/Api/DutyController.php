@@ -136,7 +136,7 @@ class DutyController extends Controller
 
     public function leaves(): JsonResponse
     {
-        $rows = Leave::with('member')->where(fn ($q) => $q->where('status', 'asked')->orWhereDate('to_day', '>=', today()->subDays(60)))->where('status', '!=', 'dropped')->orderByRaw("case when status = 'asked' then 0 else 1 end")->orderByDesc('from_day')->limit(200)->get();
+        $rows = Leave::with('member')->whereHas('member', fn ($q) => $q->where('branch_id', Tenant::branch()->id))->where(fn ($q) => $q->where('status', 'asked')->orWhereDate('to_day', '>=', today()->subDays(60)))->where('status', '!=', 'dropped')->orderByRaw("case when status = 'asked' then 0 else 1 end")->orderByDesc('from_day')->limit(200)->get();
         // How many days somebody has had this year stands next to what they ask for.
         $year = Leave::where('status', 'approved')->whereDate('to_day', '>=', now()->startOfYear())->whereDate('from_day', '<=', now()->endOfYear())->get()->groupBy('member_id')
             ->map(fn ($all) => $all->sum(fn (Leave $l): int => 1 + (int) max($l->from_day, now()->startOfYear())->diffInDays(min($l->to_day, now()->endOfYear()->startOfDay()))));
@@ -178,7 +178,7 @@ class DutyController extends Controller
 
     private function people()
     {
-        return Member::with('branch')->where('is_active', true)->where('role', '!=', 'owner')->orderBy('sort')->orderBy('id')->get();
+        return Member::with('branch')->where('branch_id', Tenant::branch()->id)->where('is_active', true)->where('role', '!=', 'owner')->orderBy('sort')->orderBy('id')->get();
     }
 
     /** @return array<string, mixed> */

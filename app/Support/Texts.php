@@ -34,6 +34,12 @@ class Texts
         return strtr((string) $text, ['0' => '০', '1' => '১', '2' => '২', '3' => '৩', '4' => '৪', '5' => '৫', '6' => '৬', '7' => '৭', '8' => '৮', '9' => '৯']);
     }
 
+    /** Bangla digits as 0 to 9. */
+    public static function latin(string $text): string
+    {
+        return trim(strtr($text, ['০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9']));
+    }
+
     public static function taka(int $poisha): string
     {
         return '৳'.self::digits(self::grouped($poisha));

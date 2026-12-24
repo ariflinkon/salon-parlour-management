@@ -10,6 +10,7 @@ use App\Models\Supplier;
 use App\Models\SupplierPayment;
 use App\Services\Purchasing;
 use App\Support\Phone;
+use App\Support\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -61,7 +62,7 @@ class SupplierController extends Controller
 
     public function purchases(): JsonResponse
     {
-        return response()->json(['purchases' => Purchase::with('supplier')->orderByDesc('day')->orderByDesc('id')->limit(200)->get()->map(self::head(...))]);
+        return response()->json(['purchases' => Purchase::with('supplier')->where('branch_id', Tenant::branch()->id)->orderByDesc('day')->orderByDesc('id')->limit(200)->get()->map(self::head(...))]);
     }
 
     public function buy(Request $request): JsonResponse

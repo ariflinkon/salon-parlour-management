@@ -37,7 +37,7 @@ class PayController extends Controller
     {
         $month = $this->monthOf($request);
         $slips = PaySlip::with('payments')->where('month', $month)->where('live', true)->get()->keyBy('member_id');
-        $rows = Member::with('branch')->orderBy('sort')->orderBy('id')->get()->map(function (Member $m) use ($month, $slips): ?array {
+        $rows = Member::with('branch')->where('branch_id', Tenant::branch()->id)->orderBy('sort')->orderBy('id')->get()->map(function (Member $m) use ($month, $slips): ?array {
             $slip = $slips[$m->id] ?? null;
             $now = $slip ? $slip->only([...array_keys(PaySlip::PARTS), 'net']) + ['owed' => $this->payroll->owed($m)] : array_diff_key($this->payroll->figure($m, $month), ['facts' => 1]);
 

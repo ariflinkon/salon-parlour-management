@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\BillController;
 use App\Http\Controllers\Api\BookingController;
+use App\Http\Controllers\Api\BranchController;
 use App\Http\Controllers\Api\BridalController;
 use App\Http\Controllers\Api\CareController;
 use App\Http\Controllers\Api\CatalogController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\Api\ComebackController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DutyController;
 use App\Http\Controllers\Api\MyController;
+use App\Http\Controllers\Api\NoticeController;
 use App\Http\Controllers\Api\PaperController;
 use App\Http\Controllers\Api\PayController;
 use App\Http\Controllers\Api\PhotoController;
@@ -21,6 +23,7 @@ use App\Http\Controllers\Api\RentalController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\ShareController;
+use App\Http\Controllers\Api\SheetController;
 use App\Http\Controllers\Api\StockController;
 use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\VisitController;
@@ -46,7 +49,7 @@ Route::controller(PublicController::class)->prefix('public')->group(function ():
     Route::post('{slug}/requests/{code}/deposit', 'deposit')->middleware('throttle:8,60');
 });
 
-Route::middleware('signed-in')->group(function (): void {
+Route::middleware(['signed-in', 'own-branch'])->group(function (): void {
     Route::get('boot', [SessionController::class, 'boot']);
     Route::post('leave', [SessionController::class, 'leave'])->name('session.leave');
     Route::get('my/day', [MyController::class, 'day']);
@@ -287,6 +290,27 @@ Route::middleware('signed-in')->group(function (): void {
     Route::middleware('pays')->controller(AccountController::class)->group(function (): void {
         Route::get('profit', 'profit');
         Route::get('profit/by', 'by');
+    });
+    Route::middleware('role:owner')->group(function (): void {
+        Route::controller(BranchController::class)->group(function (): void {
+            Route::post('branches', 'save');
+            Route::put('branches/{branch}', 'save');
+            Route::post('branches/{branch}/enter', 'enter')->name('session.branch');
+            Route::get('branches/people', 'people');
+            Route::post('members/{member}/branch', 'moveMember');
+            Route::post('batches/{batch}/branch', 'moveStock');
+        });
+        Route::controller(NoticeController::class)->group(function (): void {
+            Route::get('notices', 'index');
+            Route::post('notices/read', 'read')->name('session.notices');
+            Route::post('push', 'join')->name('session.push');
+            Route::post('push/leave', 'leave')->name('session.unpush');
+        });
+        Route::controller(SheetController::class)->group(function (): void {
+            Route::get('export/{what}', 'export');
+            Route::get('import/{what}', 'template');
+            Route::post('import/{what}', 'import');
+        });
     });
     Route::middleware('role:owner')->controller(AccountController::class)->group(function (): void {
         Route::get('partners', 'partners');

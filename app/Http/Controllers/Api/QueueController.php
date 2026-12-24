@@ -69,7 +69,7 @@ class QueueController extends Controller
 
     public function waiting(): JsonResponse
     {
-        $rows = Waiting::with('customer', 'member')->where('status', 'waiting')->whereDate('day', '>=', today())->orderBy('day')->orderBy('id')->limit(200)->get();
+        $rows = Waiting::with('customer', 'member')->where('branch_id', Tenant::branch()->id)->where('status', 'waiting')->whereDate('day', '>=', today())->orderBy('day')->orderBy('id')->limit(200)->get();
         $services = Service::findMany($rows->pluck('services')->flatten()->unique())->keyBy('id');
         $planners = [];
 

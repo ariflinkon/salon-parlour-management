@@ -50,8 +50,9 @@ class PublicController extends Controller
         $services = Service::with('prices')->where('is_active', true)->where('is_online', true)->orderBy('sort')->get();
 
         return response()->json([
-            'brand' => Platform::brand(), 'salon' => ['name' => $salon->name, 'phone' => $salon->phone, 'address' => $salon->address, 'logo' => $salon->logoUrl(), 'note' => $salon->setting('online_note')],
+            'brand' => Platform::brand(), 'salon' => ['name' => $salon->name, 'phone' => Tenant::branch()->phone ?? $salon->phone, 'address' => Tenant::branch()->address ?? $salon->address, 'logo' => $salon->logoUrl(), 'note' => $salon->setting('online_note')],
             'takes' => $this->takes($salon), 'days' => (int) $salon->setting('online_days'), 'deposit' => (int) $salon->setting('deposit'), 'wallets' => $this->wallets($salon),
+            'branch' => Tenant::branch()->id, 'branches' => Branch::where('is_active', true)->orderBy('sort')->orderBy('id')->get(['id', 'name', 'address']),
             'hours' => Tenant::branch()->hours, 'closed_dates' => Tenant::branch()->closed_dates ?? [],
             'categories' => ServiceCategory::whereIn('id', $services->pluck('service_category_id')->unique())->orderBy('sort')->get(['id', 'name', 'name_en']),
             'services' => $services->map(fn (Service $s): array => ['id' => $s->id, 'category_id' => $s->service_category_id, 'name' => $s->name, 'name_en' => $s->name_en, 'minutes' => $s->minutes(), 'by_length' => in_array($s->price_by, ['length', 'both'], true),
@@ -222,7 +223,7 @@ class PublicController extends Controller
     {
         $salon = Salon::where('tv_key', $key)->firstOrFail();
         Tenant::use($salon);
-        $branch = Branch::orderBy('id')->firstOrFail();
+        $branch = $this->branch();
         $tokens = Queue::ofDay($branch);
         $waits = Queue::waits($branch, $tokens);
 
@@ -237,8 +238,19 @@ class PublicController extends Controller
     {
         $salon = Salon::where('slug', $slug)->firstOrFail();
         Tenant::use($salon);
+        $this->branch();
 
         return $salon;
+    }
+
+    /** The branch the visitor chose, or the first one. */
+    private function branch(): Branch
+    {
+        $open = Branch::where('is_active', true)->orderBy('sort')->orderBy('id')->get();
+        $branch = $open->firstWhere('id', (int) request()->input('branch')) ?? $open->firstOrFail();
+        Tenant::at($branch);
+
+        return $branch;
     }
 
     private function takes(Salon $salon): bool
@@ -248,7 +260,7 @@ class PublicController extends Controller
 
     private function people(): Collection
     {
-        return Member::with('services:id')->where('is_active', true)->where('takes_bookings', true)->orderBy('sort')->orderBy('id')->get();
+        return Member::with('services:id')->where('branch_id', Tenant::branch()->id)->where('is_active', true)->where('takes_bookings', true)->orderBy('sort')->orderBy('id')->get();
     }
 
     /** @return array<string, ?string> */

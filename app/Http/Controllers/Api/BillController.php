@@ -25,7 +25,7 @@ class BillController extends Controller
     public function index(Request $request): JsonResponse
     {
         $data = $request->validate(['q' => 'nullable|string|max:60', 'day' => 'nullable|date_format:Y-m-d', 'due' => 'nullable|boolean', 'page' => 'nullable|integer|min:1']);
-        $rows = Bill::with('customer', 'payments', 'refunds')
+        $rows = Bill::with('customer', 'payments', 'refunds')->where('branch_id', Tenant::branch()->id)
             ->when($data['day'] ?? null, fn ($q, $day) => $q->whereDate('day', $day))
             ->when($data['q'] ?? null, fn ($q, $text) => $q->where(fn ($q) => $q->where('number', (int) preg_replace('/\D/', '', $text))->orWhereHas('customer', fn ($q) => $q->where('name', 'like', self::like($text))->orWhere('phone', 'like', self::like($text)))))
             // What is due: the total less refunds and less money for the bill itself.

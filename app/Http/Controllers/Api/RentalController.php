@@ -24,7 +24,7 @@ class RentalController extends Controller
     public function index(Request $request): JsonResponse
     {
         $old = $request->boolean('old');
-        $rows = Rental::with('customer', 'lines.item', 'moves', 'bill.payments', 'bill.refunds')->whereIn('status', $old ? ['back', 'cancelled'] : ['booked', 'out'])->orderBy($old ? 'id' : 'from_day', $old ? 'desc' : 'asc')->limit(200)->get();
+        $rows = Rental::with('customer', 'lines.item', 'moves', 'bill.payments', 'bill.refunds')->where('branch_id', Tenant::branch()->id)->whereIn('status', $old ? ['back', 'cancelled'] : ['booked', 'out'])->orderBy($old ? 'id' : 'from_day', $old ? 'desc' : 'asc')->limit(200)->get();
 
         return response()->json(['rentals' => $rows->map(self::one(...))]);
     }
@@ -36,7 +36,7 @@ class RentalController extends Controller
         $taken = isset($data['from']) ? DB::table('rental_days')->join('rentals', 'rentals.id', '=', 'rental_days.rental_id')->where('rentals.salon_id', Tenant::id())->whereDate('day', '>=', $data['from'])->whereDate('day', '<=', $data['to'])
             ->when($data['but'] ?? null, fn ($q, $id) => $q->where('rentals.id', '!=', $id))->groupBy('rental_item_id')->selectRaw('rental_item_id, min(day) as day')->pluck('day', 'rental_item_id') : collect();
 
-        return response()->json(['items' => RentalItem::orderBy('kind')->orderBy('name')->get()->map(fn (RentalItem $i): array => $i->only('id', 'kind', 'name', 'code', 'size', 'price', 'deposit', 'value', 'note', 'is_active') + ['taken' => isset($taken[$i->id]) ? substr($taken[$i->id], 0, 10) : null])]);
+        return response()->json(['items' => RentalItem::where('branch_id', Tenant::branch()->id)->orderBy('kind')->orderBy('name')->get()->map(fn (RentalItem $i): array => $i->only('id', 'kind', 'name', 'code', 'size', 'price', 'deposit', 'value', 'note', 'is_active') + ['taken' => isset($taken[$i->id]) ? substr($taken[$i->id], 0, 10) : null])]);
     }
 
     public function saveItem(Request $request, ?RentalItem $item = null): JsonResponse

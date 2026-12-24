@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\Refused;
+use App\Models\Branch;
 use App\Models\Device;
 use App\Models\Login;
 use App\Models\Member;
@@ -35,7 +36,7 @@ class Doors
     {
         $key = Str::random(48);
         // A PIN lasts for one working day, the account of the owner longer.
-        $login = Login::create(['member_id' => $member->id, 'device_id' => $device?->id, 'token' => self::hash($key), 'agent' => Str::limit((string) $request->userAgent(), 190, ''),
+        $login = Login::create(['member_id' => $member->id, 'device_id' => $device?->id, 'branch_id' => $member->role === 'owner' ? $device?->branch_id : null, 'token' => self::hash($key), 'agent' => Str::limit((string) $request->userAgent(), 190, ''),
             'expires_at' => $device && $device->member_id === null ? now()->addHours(14) : now()->addDays(30), 'seen_at' => now()]);
 
         return [$login, $key];
@@ -59,6 +60,9 @@ class Doors
             return null;
         }
         Tenant::use($salon, $member);
+        if ($login->branch_id && $member->role === 'owner' && ($branch = Branch::where('is_active', true)->find($login->branch_id))) {
+            Tenant::at($branch);
+        }
         $login->seen_at?->gt(now()->subMinutes(5)) || $login->forceFill(['seen_at' => now()])->saveQuietly();
 
         return $login;
@@ -81,12 +85,14 @@ class Doors
     /** The people who may open with a PIN on this device. */
     public static function people(Device $device): Collection
     {
-        return Member::where('is_active', true)->whereNotNull('pin')->when($device->member_id, fn ($q, $id) => $q->whereKey($id))->orderBy('sort')->orderBy('id')->get(['id', 'name', 'role']);
+        return Member::where('is_active', true)->whereNotNull('pin')->when($device->member_id, fn ($q, $id) => $q->whereKey($id), fn ($q) => $q->when($device->branch_id, fn ($q, $id) => $q->where(fn ($q) => $q->where('branch_id', $id)->orWhere('role', 'owner'))))->orderBy('sort')->orderBy('id')->get(['id', 'name', 'role']);
     }
 
     public function pin(Device $device, int $id, string $pin): Member
     {
         $member = Member::whereKey($id)->where('is_active', true)->when($device->member_id, fn ($q, $own) => $q->whereKey($own))->first();
+        // The tablet of one branch opens only for the people of that branch and the owner.
+        $member = $member && ! $device->member_id && $device->branch_id && $member->role !== 'owner' && $member->branch_id !== $device->branch_id ? null : $member;
         if ($member?->pin === null) {
             throw new Refused('PIN', 'PIN ঠিক নেই।', 'The PIN is not right.');
         }

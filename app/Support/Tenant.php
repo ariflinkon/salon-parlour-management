@@ -22,6 +22,12 @@ class Tenant
         [self::$salon, self::$member, self::$branch] = [$salon, $member, null];
     }
 
+    /** The owner looks at another branch. */
+    public static function at(Branch $branch): void
+    {
+        self::$branch = $branch;
+    }
+
     /** Runs something for a salon and goes back to the one before. */
     public static function for(Salon $salon, Closure $work): mixed
     {

@@ -115,7 +115,7 @@ class AccountController extends Controller
 
     public function cheques(): JsonResponse
     {
-        $rows = Cheque::with('customer', 'supplier', 'kind')->orderByRaw("case when status = 'waiting' then 0 else 1 end")->orderBy('due_on')->limit(300)->get();
+        $rows = Cheque::with('customer', 'supplier', 'kind')->where('branch_id', Tenant::branch()->id)->orderByRaw("case when status = 'waiting' then 0 else 1 end")->orderBy('due_on')->limit(300)->get();
 
         return response()->json(['kinds' => ExpenseKind::where('is_active', true)->orderBy('sort')->orderBy('id')->get(['id', 'name', 'name_en']), 'cheques' => $rows->map(fn (Cheque $c): array => $c->only('id', 'way', 'bank', 'number', 'amount', 'status', 'note', 'expense_kind_id') + [
             'who' => $c->customer?->name ?? $c->supplier?->name ?? $c->to_name ?? $c->kind?->name, 'due_on' => $c->due_on->format('Y-m-d'), 'done_on' => $c->done_on?->format('Y-m-d')])->all()]);

@@ -149,6 +149,7 @@ class Billing
             // Without internet a walk-in is billed straight from the queue, with no booking in between.
             isset($in['token_uuid']) && Token::where('uuid', $in['token_uuid'])->where('status', 'waiting')->update(['status' => 'done']);
             $event && app(Bridal::class)->settle($event->bridal_file_id);
+            $event || Notices::discount($bill, $given + $byHand);
             $byHand > 0 && ! $event && Audits::note('bill.discount', "#{$bill->number}", ['discount' => $byHand, 'subtotal' => $subtotal, 'reason' => $in['discount_reason'] ?? null]);
 
             return $bill;
@@ -296,6 +297,7 @@ class Billing
                 $this->pay($bill, ['method' => $method, 'amount' => -$back, 'note' => $reason], 'refund', $day);
             }
             Audits::note('bill.refund', "#{$bill->number}", ['amount' => $all, 'reason' => $reason]);
+            Tenant::salon()->setting('alerts')['refund'] && Notices::tell('refund', ['bill_id' => $bill->id, 'number' => $bill->number, 'amount' => $all, 'reason' => $reason]);
 
             return $bill->refresh()->load('items', 'payments', 'refunds');
         }, 4);
@@ -330,6 +332,7 @@ class Billing
             $bill->update(['status' => 'void', 'voided_by' => Tenant::member()->id, 'voided_at' => now(), 'void_reason' => $reason]);
             $bill->bridal_file_id && app(Bridal::class)->settle($bill->bridal_file_id);
             Audits::note('bill.void', "#{$bill->number}", ['total' => $bill->total, 'reason' => $reason]);
+            Tenant::salon()->setting('alerts')['void'] && Notices::tell('void', ['bill_id' => $bill->id, 'number' => $bill->number, 'amount' => $bill->total, 'reason' => $reason]);
 
             return $bill;
         }, 4);

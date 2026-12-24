@@ -11,5 +11,5 @@ class Branch extends Model
 
     protected $guarded = ['id', 'salon_id'];
 
-    protected $casts = ['hours' => 'array', 'closed_dates' => 'array'];
+    protected $casts = ['hours' => 'array', 'closed_dates' => 'array', 'is_active' => 'boolean'];
 }

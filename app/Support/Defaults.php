@@ -40,6 +40,7 @@ class Defaults
         'topups' => [],                                             // [{"from": poisha, "points": 500}]: a present for paying in advance
         'gift_months' => 12,                                        // how long a gift card is good; 0 for ever
         'away_days' => 60,                                          // after so many days somebody "has not come for long"
+        'alerts' => ['void' => true, 'refund' => true, 'discount' => 2000, 'cash' => 10000], // what the owner is told: discount of 10,000 and cash in poisha from which on, null for never
         'step' => 15,                                               // minutes between the times offered
     ];
 
