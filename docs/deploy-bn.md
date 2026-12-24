@@ -10,39 +10,20 @@
 
 ## প্রথমবার বসানো
 
-SSH দিয়ে ঢুকে চালান:
+SSH দিয়ে ঢুকে চালান (ডেটাবেস ও ইউজারের নাম একই, পাসওয়ার্ডটি শুধু প্রথমবারের জন্য):
 
 ```bash
 cd ~/domains/geckox.net
-git clone <এই রিপোর ঠিকানা> salon-app
+git clone -b geckox/project-thread-ccjdk7 <এই রিপোর ঠিকানা> salon-app
 cd salon-app
-composer install --no-dev -o
-cp .env.example .env
-php artisan key:generate
-```
-
-এবার `.env` ফাইলে লিখুন:
-
-```
-APP_URL=https://geckox.net/salon
-DB_DATABASE=…
-DB_USERNAME=…
-DB_PASSWORD=…
-SALON_TOOL_SECRET=…
-```
-
-`SALON_TOOL_SECRET`-এর জন্য লম্বা একটি এলোমেলো লেখা বানান (`openssl rand -hex 32`)। **একই লেখা GeckoX Business Hub-এর `.env` ফাইলেও দিন।** এটি কাউকে পাঠাবেন না, কোডেও রাখবেন না।
-
-`APP_KEY` আলাদা কোথাও নিরাপদে লিখে রাখুন। এটি হারালে এনক্রিপ্ট করা তথ্য আর খোলা যাবে না।
-
-তারপর:
-
-```bash
-php artisan migrate --force
-php artisan config:cache && php artisan route:cache && php artisan view:cache
-ln -s ~/domains/geckox.net/salon-app/public ~/domains/geckox.net/public_html/salon
+SALON_DB=… SALON_DB_PASS=… php deploy/configure.php ~/domains/geckox.net/geckox/.env
+sh deploy/install.sh
 php artisan salon:check
 ```
+
+`configure.php` চলার আগে GeckoX Business Hub-এর `.env` ফাইলে `SALON_TOOL_SECRET` থাকতে হবে (৬৪ অক্ষর, `openssl rand -hex 32`)। এটি সেখান থেকে নিজে কপি হয়, আর ডেটাবেসের নতুন পাসওয়ার্ড ও `APP_KEY` নিজে তৈরি হয়। চাবিগুলো কাউকে পাঠাবেন না, কোডেও রাখবেন না।
+
+`.env` ফাইলের `APP_KEY` আলাদা কোথাও নিরাপদে লিখে রাখুন। এটি হারালে এনক্রিপ্ট করা তথ্য ও ব্যাকআপ আর খোলা যাবে না।
 
 `salon:check` প্রতিটি জিনিস দেখে `OK` বা `LOOK` লিখবে। `LOOK` থাকলে নিচেই লেখা থাকে কী করতে হবে। কিছু হোস্টিং ডেটাবেসে trigger বানাতে দেয় না; তখন "The database locks the ledgers" লাইনে `LOOK` আসবে। অ্যাপ তবুও হিসাব বদলাতে বা মুছতে দেবে না, শুধু দ্বিতীয় তালাটি থাকবে না।
 
@@ -51,7 +32,7 @@ php artisan salon:check
 hPanel, Advanced, Cron Jobs থেকে প্রতি মিনিটে:
 
 ```
-php ~/domains/geckox.net/salon-app/artisan schedule:run
+/opt/alt/php83/usr/bin/php ~/domains/geckox.net/salon-app/artisan schedule:run
 ```
 
 এই একটি লাইনেই রাতের কাজগুলো চলে: মেম্বারশিপের দৈনিক আয়, মেয়াদ শেষ প্যাকেজ আর প্রতিদিন ভোর ৩:১০-এর ব্যাকআপ।
@@ -96,11 +77,7 @@ php artisan salon:check
 
 ```bash
 cd ~/domains/geckox.net/salon-app
-php artisan down
-git pull && composer install --no-dev -o
-php artisan migrate --force
-php artisan config:cache && php artisan route:cache && php artisan view:cache
-php artisan up
+git pull && sh deploy/install.sh
 php artisan salon:check
 ```
 
