@@ -9,6 +9,10 @@ export type Hours = ({ from: number; to: number } | null)[]
 export interface Brand {
   name: string
   name_en: string
+  // These came later: a phone may still remember a brand without them.
+  title?: string
+  title_en?: string
+  letters?: { stack: string; faces: { family: string; url: string; range: string }[] } | null
   pictures: Record<'light' | 'dark' | 'icon' | 'favicon' | 'mail', string | null>
   colours: Record<'main' | 'accent' | 'deep' | 'ground' | 'ink', string>
 }

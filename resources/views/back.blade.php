@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>{{ $brand['name'] }}</title>
+    <title>{{ $brand['title'] }}</title>
     <style>
         body { margin: 0; background: {{ $brand['colours']['ground'] }}; color: {{ $brand['colours']['ink'] }}; font: 18px/1.5 "Anek Bangla", "Noto Sans Bengali", sans-serif }
         header { background: {{ $brand['colours']['main'] }}; color: #fff; padding: 20px 24px; font-size: 20px; font-weight: 700 }

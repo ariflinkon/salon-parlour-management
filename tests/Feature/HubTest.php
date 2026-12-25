@@ -125,6 +125,28 @@ class HubTest extends TestCase
         $this->getJson('/api/door')->assertJsonPath('brand.name', 'সেলুন ও পার্লার');
     }
 
+    /** Title, supporting colour, letters and the icon of a phone are chosen too, and unreadable colours are refused. */
+    public function test_the_whole_look_is_chosen_in_the_admin(): void
+    {
+        $page = $this->hub('admin/branding')->assertOk()->assertJsonPath('title', null)->assertJsonPath('font', 'anek')->assertJsonPath('letters', null)->assertJsonCount(8, 'themes');
+        foreach ($page->json('themes') as $theme) {
+            $this->hub('admin/branding/save', ['name' => 'A', 'name_en' => 'A', 'main' => $theme['main'], 'accent' => $theme['accent']])->assertOk()->assertJsonPath('accent', $theme['accent']);
+        }
+        foreach ([...$page->json('font_files.bn'), ...$page->json('font_files.en')] as $file) {
+            $this->assertFileExists(public_path(ltrim(parse_url($file, PHP_URL_PATH), '/')));
+        }
+        $this->hub('admin/branding/save', ['name' => 'রূপঘর', 'name_en' => 'Rupghor', 'title' => 'রূপঘর: সেলুনের হিসাব', 'title_en' => null, 'main' => '#0B4F4A', 'accent' => '#8F5B3E', 'font' => 'noto', 'font_en' => 'inter', 'pictures' => ['app' => self::PNG]])->assertOk()->assertJsonPath('title_en', null);
+        $this->get('/')->assertSee('<title>রূপঘর: সেলুনের হিসাব</title>', false)->assertSee('--accent: #8F5B3E', false)->assertSee('/mark/0b4f4a.svg');
+        $brand = $this->getJson('/api/door')->assertJsonPath('brand.title_en', 'Rupghor')->assertJsonPath('brand.letters.stack', "'Inter', 'Noto Sans Bengali'")->json('brand');
+        $this->get('/manifest.webmanifest')->assertJsonPath('icons.0.src', $brand['pictures']['app'])->assertJsonPath('icons.0.sizes', '512x512');
+        $this->get('/mark/0b4f4a.svg')->assertOk()->assertHeader('Content-Type', 'image/svg+xml')->assertSee('#0b4f4a', false);
+        $this->hub('admin/branding/save', ['name' => 'A', 'name_en' => 'A', 'accent' => '#F7C9D3'])->assertStatus(422)->assertJsonPath('message', 'Words cannot be read with this supporting colour. Choose a darker one.');
+        $this->hub('admin/branding/save', ['name' => 'A', 'name_en' => 'A', 'font' => 'comic'])->assertStatus(422);
+        // Another colour: the icon that was drawn in the old one goes.
+        $this->hub('admin/branding/save', ['name' => 'A', 'name_en' => 'A', 'main' => '#1F3A5F'])->assertOk()->assertJsonPath('pictures.app', null)->assertJsonPath('font', 'noto');
+        $this->hub('admin/branding/back')->assertOk()->assertJsonPath('title', 'রূপঘর: সেলুনের হিসাব')->assertJsonPath('accent', '#8F5B3E');
+    }
+
     public function test_an_svg_logo_brings_no_script(): void
     {
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script><a href="javascript:alert(1)">x</a><path d="M0 0h9v9z" onclick="x()"/><image href="https://evil.test/x.png"/></svg>';
