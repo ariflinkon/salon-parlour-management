@@ -129,8 +129,8 @@ function Inside({ boot }: { boot: Boot }) {
   )
 }
 function Title() {
-  const { name } = useBrand()
-  useEffect(() => { document.title = name }, [name])
+  const { title } = useBrand()
+  useEffect(() => { document.title = title }, [title])
   return null
 }
 

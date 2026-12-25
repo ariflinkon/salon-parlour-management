@@ -1,0 +1,5 @@
+# The phone app takes the chosen font from here too.
+<IfModule mod_headers.c>
+    Header set Access-Control-Allow-Origin "*"
+    Header set Cache-Control "public, max-age=2592000"
+</IfModule>

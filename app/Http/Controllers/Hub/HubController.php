@@ -8,6 +8,7 @@ use App\Models\Message;
 use App\Models\Salon;
 use App\Services\Setup;
 use App\Support\Defaults;
+use App\Support\Look;
 use App\Support\Picture;
 use App\Support\Platform;
 use App\Support\Svg;
@@ -18,6 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /** Signed calls of the shop: first setup, changes of a package, and the pages of its admin. The contract is docs/hub.md. */
@@ -85,15 +87,26 @@ class HubController extends Controller
     public function branding(): JsonResponse
     {
         $before = Platform::get('brand_before');
+        $kept = Platform::get('brand') ?? [];
+        $face = Platform::brand();
 
-        return response()->json(Platform::brand() + ['main' => Platform::brand()['colours']['main'], 'before' => $before === null ? null : Platform::face($before)]);
+        // A title that is null follows the name.
+        return response()->json(['title' => $kept['title'] ?? null, 'title_en' => $kept['title_en'] ?? null, 'main' => $face['colours']['main'], 'accent' => $face['colours']['accent'], 'themes' => Look::THEMES,
+            'font' => $kept['font'] ?? 'anek', 'fonts' => Look::names('bn'), 'font_en' => $kept['font_en'] ?? 'anek', 'fonts_en' => Look::names('en'), 'font_files' => ['bn' => Look::files('bn'), 'en' => Look::files('en')],
+            'mark' => url('mark').'/{main}.svg', 'before' => $before === null ? null : Platform::face($before)] + $face);
     }
 
     public function saveBranding(Request $request): JsonResponse
     {
-        $data = $request->validate(['name' => 'required|string|max:60', 'name_en' => 'required|string|max:60', 'main' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'], 'pictures' => 'nullable|array']);
-        if (isset($data['main']) && self::contrast($data['main']) < 4.5) {
-            throw ValidationException::withMessages(['main' => 'White letters cannot be read on this colour. Choose a darker one.']);
+        $colour = ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/D'];
+        $data = $request->validate(['name' => 'required|string|max:60', 'name_en' => 'required|string|max:60', 'title' => 'nullable|string|max:80', 'title_en' => 'nullable|string|max:80', 'main' => $colour, 'accent' => $colour,
+            'font' => ['nullable', Rule::in(array_keys(Look::FONTS['bn']))], 'font_en' => ['nullable', Rule::in(array_keys(Look::FONTS['en']))], 'pictures' => 'nullable|array']);
+        $now = Platform::brand()['colours'];
+        foreach (['main' => 'main', 'accent' => 'supporting'] as $which => $word) {
+            // The colours that count already stay allowed.
+            if (isset($data[$which]) && strcasecmp($data[$which], $now[$which]) !== 0 && min(Look::contrast($data[$which], '#FFFFFF'), Look::contrast($data[$which], $now['ground'])) < 4.5) {
+                throw ValidationException::withMessages([$which => "Words cannot be read with this $word colour. Choose a darker one."]);
+            }
         }
         $kept = Platform::get('brand') ?? [];
         $pictures = $kept['pictures'] ?? [];
@@ -106,8 +119,20 @@ class HubController extends Controller
             // The mail logo was made from the logo before.
             $which === 'light' && ! array_key_exists('mail', $data['pictures']) && $pictures['mail'] = null;
         }
+        // The icon of a phone was drawn from the icon or the colour before.
+        if (! isset($data['pictures']['app']) && (array_key_exists('icon', $data['pictures'] ?? []) || strcasecmp($data['main'] ?? $now['main'], $now['main']) !== 0)) {
+            $pictures['app'] = null;
+        }
         Platform::put('brand_before', $kept);
-        Platform::put('brand', ['name' => $data['name'], 'name_en' => $data['name_en'], 'main' => $data['main'] ?? $kept['main'] ?? null, 'pictures' => $pictures]);
+        $new = ['name' => $data['name'], 'name_en' => $data['name_en'], 'pictures' => $pictures];
+        foreach (['main', 'accent', 'font', 'font_en'] as $key) {
+            $new[$key] = $data[$key] ?? $kept[$key] ?? null;
+        }
+        foreach (['title', 'title_en'] as $key) {
+            // Sent empty it follows the name again.
+            $new[$key] = array_key_exists($key, $data) ? $data[$key] : ($kept[$key] ?? null);
+        }
+        Platform::put('brand', $new);
 
         return $this->branding();
     }
@@ -177,7 +202,7 @@ class HubController extends Controller
 
     private function picture(string $which, string $bytes): string
     {
-        $svg = $which !== 'mail' && str_contains(substr($bytes, 0, 1000), '<svg') ? Svg::clean($bytes) : null;
+        $svg = ! in_array($which, ['mail', 'app'], true) && str_contains(substr($bytes, 0, 1000), '<svg') ? Svg::clean($bytes) : null;
         if (strlen($bytes) > 2 * 1024 * 1024 || ($svg === null && ! str_starts_with($bytes, "\x89PNG"))) {
             throw ValidationException::withMessages(["pictures.$which" => 'Use a PNG or a plain SVG, 2 MB at most.']);
         }
@@ -199,17 +224,5 @@ class HubController extends Controller
     private function salons(): Collection
     {
         return Salon::whereNotNull('hub_user_id')->get();
-    }
-
-    /** Against white, as WCAG counts it. */
-    private static function contrast(string $colour): float
-    {
-        $light = array_map(function (string $part): float {
-            $c = hexdec($part) / 255;
-
-            return $c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
-        }, str_split(ltrim($colour, '#'), 2));
-
-        return 1.05 / (0.2126 * $light[0] + 0.7152 * $light[1] + 0.0722 * $light[2] + 0.05);
     }
 }

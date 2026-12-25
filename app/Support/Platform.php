@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Crypt;
 /** The settings of the product itself, made by a super admin in the admin of the shop: its name and logo, the message channels, and the help of a computer. */
 class Platform
 {
-    public const PICTURES = ['light', 'dark', 'icon', 'favicon', 'mail'];
+    public const PICTURES = ['light', 'dark', 'icon', 'favicon', 'mail', 'app'];
 
     public const CHANNELS = ['whatsapp', 'sms', 'email', 'share'];
 
@@ -30,24 +30,28 @@ class Platform
         Cache::forget("platform:$name");
     }
 
-    /** @return array{name: string, name_en: string, pictures: array<string, ?string>, colours: array<string, string>} */
+    /** @return array<string, mixed> */
     public static function brand(): array
     {
         return self::face(self::get('brand') ?? []);
     }
 
-    /** @param array<string, mixed> $kept @return array{name: string, name_en: string, pictures: array<string, ?string>, colours: array<string, string>} */
+    /** What a page needs to wear the brand. `app` is the icon of a phone, always PNG: the admin of the shop draws it. @param array<string, mixed> $kept @return array<string, mixed> */
     public static function face(array $kept): array
     {
         $own = config('salon.brand');
         $files = $kept['pictures'] ?? [];
         // Mail programs show no SVG, so a PNG logo serves for them too.
         $files['mail'] ??= str_ends_with((string) ($files['light'] ?? ''), '.png') ? $files['light'] : null;
+        $main = $kept['main'] ?? $own['colours']['main'];
+        $name = $kept['name'] ?? $own['name'];
+        $english = $kept['name_en'] ?? $own['name_en'];
 
         return [
-            'name' => $kept['name'] ?? $own['name'], 'name_en' => $kept['name_en'] ?? $own['name_en'],
-            'pictures' => collect(self::PICTURES)->mapWithKeys(fn (string $key): array => [$key => isset($files[$key]) ? url('brand/'.$files[$key]) : null])->all(),
-            'colours' => ['main' => $kept['main'] ?? $own['colours']['main'], 'deep' => isset($kept['main']) ? self::darker($kept['main']) : $own['colours']['deep']] + $own['colours'],
+            'name' => $name, 'name_en' => $english, 'title' => $kept['title'] ?? $name, 'title_en' => $kept['title_en'] ?? $english,
+            'pictures' => collect(self::PICTURES)->mapWithKeys(fn (string $key): array => [$key => isset($files[$key]) ? url('brand/'.$files[$key]) : null])->all() + ['mark' => url('mark/'.strtolower(ltrim($main, '#')).'.svg')],
+            'colours' => ['main' => $main, 'accent' => $kept['accent'] ?? $own['colours']['accent'], 'deep' => isset($kept['main']) ? self::darker($main) : $own['colours']['deep']] + $own['colours'],
+            'letters' => Look::letters($kept['font'] ?? 'anek', $kept['font_en'] ?? 'anek'),
         ];
     }
 

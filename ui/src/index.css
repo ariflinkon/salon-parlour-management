@@ -31,7 +31,7 @@
   --color-run-wash: #e8f0f6;
   --color-wait-wash: #fbf1e0;
   --color-bad-wash: #fbeae8;
-  --font-sans: "Anek Bangla Variable", "Anek Bangla", sans-serif;
+  --font-sans: var(--letters, "Anek Bangla Variable"), "Anek Bangla Variable", sans-serif;
   --radius-*: initial;
   --radius: 4px;
   --text-xs: 13px;

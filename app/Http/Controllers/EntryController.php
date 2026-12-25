@@ -105,6 +105,12 @@ class EntryController extends Controller
         return $this->picture("brand/$file");
     }
 
+    /** The built-in sign of the product in any colour, for when there is no icon. */
+    public function mark(string $colour): Answer
+    {
+        return response(str_replace('#6B1F3D', "#$colour", (string) file_get_contents(public_path('icon.svg'))), 200, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'public, max-age=31536000, immutable', 'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'; sandbox"]);
+    }
+
     /** The logo and the payment QR of a salon, which customers see on the booking page. */
     public function media(string $salon, string $file): Answer
     {
@@ -124,10 +130,11 @@ class EntryController extends Controller
     public function manifest(): Answer
     {
         $brand = Platform::brand();
-        $icon = $brand['pictures']['icon'];
+        $icon = $brand['pictures']['icon'] ?? $brand['pictures']['mark'];
+        $app = $brand['pictures']['app'];
 
-        return response()->json(['name' => $brand['name'], 'short_name' => $brand['name'], 'start_url' => rtrim(url('/'), '/').'/', 'scope' => rtrim(url('/'), '/').'/', 'display' => 'standalone', 'background_color' => $brand['colours']['ground'], 'theme_color' => $brand['colours']['main'],
-            'icons' => $icon ? [['src' => $icon, 'sizes' => 'any', 'type' => str_ends_with($icon, '.svg') ? 'image/svg+xml' : 'image/png']] : [['src' => url('icon.svg'), 'sizes' => 'any', 'type' => 'image/svg+xml'], ['src' => url('icon-512.png'), 'sizes' => '512x512', 'type' => 'image/png']],
+        return response()->json(['name' => $brand['title'], 'short_name' => $brand['name'], 'start_url' => rtrim(url('/'), '/').'/', 'scope' => rtrim(url('/'), '/').'/', 'display' => 'standalone', 'background_color' => $brand['colours']['ground'], 'theme_color' => $brand['colours']['main'],
+            'icons' => [...($app ? [['src' => $app, 'sizes' => '512x512', 'type' => 'image/png']] : []), ['src' => $icon, 'sizes' => 'any', 'type' => str_ends_with($icon, '.svg') ? 'image/svg+xml' : 'image/png']],
         ])->header('Content-Type', 'application/manifest+json')->header('Cache-Control', 'no-cache');
     }
 }

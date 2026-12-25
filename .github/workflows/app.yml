@@ -31,6 +31,8 @@ jobs:
       # Without the file of Firebase the app is built without notifications.
       - if: env.GOOGLE_SERVICES != ''
         run: echo "$GOOGLE_SERVICES" > android/app/google-services.json
+      - name: Name, colours and icon as the super admin saved them
+        run: node brand.mjs "${VITE_BASE:-$(sed -n 's/^VITE_BASE=//p' .env.app)}"
       - run: '[ -n "$VITE_BASE" ] || unset VITE_BASE; npm run app -- android'
       - run: ./gradlew --no-daemon assembleDebug
         working-directory: ui/android
@@ -59,6 +61,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: ui/package-lock.json }
       - run: npm ci
+      - name: Name, colours and icon as the super admin saved them
+        run: node brand.mjs "${VITE_BASE:-$(sed -n 's/^VITE_BASE=//p' .env.app)}"
       - run: '[ -n "$VITE_BASE" ] || unset VITE_BASE; npm run app -- ios'
       # Only to see that it compiles. An app for a real iPhone needs the Apple account of the owner.
       - run: xcodebuild -project App.xcodeproj -scheme App -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build -quiet

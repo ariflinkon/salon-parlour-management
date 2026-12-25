@@ -24,7 +24,7 @@ Every call between the servers is signed with HMAC-SHA256 over direction, path, 
 | `access-changed` | the package is asked again at the next click |
 | `sign-out` | ends the sessions of the owner's account. Devices with a PIN stay |
 | `face` | name, pictures and colours for the pages of the shop |
-| `admin/branding`, `…/save`, `…/back` | Branding page of the super admin, with the main colour in `main`. It counts for every salon at once |
+| `admin/branding`, `…/save`, `…/back` | Branding page of the super admin: names, browser titles, `main` and `accent` (words must be readable, else 422), ready `themes`, `font` and `font_en`, pictures. `Look` holds the choices. The name and icon on a home screen are part of the APK: run the workflow "phone app" again after a change. It counts for every salon at once |
 | `admin/channels`, `…/save` | the switch, the packages and the monthly number of each channel, and the same for booking by voice and the forecast (`extras`) with the key of the AI account in `carriers.ai` |
 | `admin/report` | messages and cost by salon, channel and month |
 
